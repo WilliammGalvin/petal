@@ -13,6 +13,8 @@
 #include <span>
 #include <string_view>
 #include <thread>
+#include <unistd.h>
+#include <utility>
 
 namespace petal {
 
@@ -32,12 +34,12 @@ public:
                         const std::array<T, N> &choices,
                         std::size_t starting_idx = 0, ToString to_str = {})
       : _message(message), _choices(choices), _to_str(std::move(to_str)),
-        _index(starting_idx), _initial(_index.index()) {
-    if (_choices.empty())
-      throw std::invalid_argument("Choices cannot be empty");
-  }
+        _index(starting_idx), _initial(_index.index()) {}
 
   [[nodiscard]] std::size_t get_choice() {
+    if (!isatty(STDIN_FILENO))
+      return _initial;
+
     raw_mode guard;
     _draw();
 
@@ -69,7 +71,6 @@ public:
   }
 
 private:
-  static constexpr std::size_t max_key_fetch_attempts = 3;
   static constexpr std::size_t key_failed_fetch_delay_ms = 10;
 
   std::string_view _message;

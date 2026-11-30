@@ -15,6 +15,9 @@ option(PETAL_INSTALL
 option(PETAL_WARNINGS_AS_ERRORS
   "Treat compiler warnings as errors" OFF)
 
+option(PETAL_BUILD_TESTS
+  "Build the test suite" ${PROJECT_IS_TOP_LEVEL})
+
 if(PROJECT_IS_TOP_LEVEL)
   set(CMAKE_CXX_STANDARD_REQUIRED ON)
   set(CMAKE_CXX_EXTENSIONS OFF)
@@ -29,6 +32,11 @@ add_subdirectory(src)
 
 if(PETAL_BUILD_EXAMPLES)
   add_subdirectory(examples)
+endif()
+
+if(PETAL_BUILD_TESTS)
+  enable_testing()
+  add_subdirectory(tests)
 endif()
 
 if(PETAL_INSTALL)

@@ -84,7 +84,7 @@ template <typename T>
 constexpr auto fg(const T &v, color c, bool bright = false) {
   return detail::restyle(v, [=](style &s) {
     s.fg = c;
-    s.bright_bg = bright;
+    s.bright_fg = bright;
   });
 }
 
@@ -97,7 +97,7 @@ constexpr auto bg(const T &v, color c, bool bright = false) {
 }
 
 template <typename T> constexpr auto with_text(const T &v, text_modifier tm) {
-  return detail::restyle(v, [=](style &s) { s.tm = tm; });
+  return detail::restyle(v, [=](style &s) { s.tm = s.tm | tm; });
 }
 
 template <typename T> constexpr auto with_style(const T &v, style s) {

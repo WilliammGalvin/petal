@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <petal/output/ansi.hpp>
+#include <string>
 #include <string_view>
 
 namespace petal {
@@ -28,26 +29,44 @@ enum class color_modifier : std::uint8_t {
   bright = 1 << 1,
 };
 
-enum class text_modifier : std::uint8_t {
-  none,
-  bold,
-  dim,
-  italic,
-  underline,
-  blink,
-  reverse,
-  hidden,
-  strikethrough,
-  double_underline,
+enum class text_modifier : std::uint16_t {
+  none = 0,
+  bold = 1u << 0,
+  dim = 1u << 1,
+  italic = 1u << 2,
+  underline = 1u << 3,
+  blink = 1u << 4,
+  reverse = 1u << 5,
+  hidden = 1u << 6,
+  strikethrough = 1u << 7,
+  double_underline = 1u << 8,
 
-  no_bold_dim,
-  no_italic,
-  no_underline,
-  no_blink,
-  no_reverse,
-  no_hidden,
-  no_strikethrough
+  no_bold_dim = 1u << 9,
+  no_italic = 1u << 10,
+  no_underline = 1u << 11,
+  no_blink = 1u << 12,
+  no_reverse = 1u << 13,
+  no_hidden = 1u << 14,
+  no_strikethrough = 1u << 15,
 };
+
+constexpr text_modifier operator|(text_modifier lhs,
+                                  text_modifier rhs) noexcept {
+  return static_cast<text_modifier>(static_cast<std::uint16_t>(lhs) |
+                                    static_cast<std::uint16_t>(rhs));
+}
+
+constexpr text_modifier &operator|=(text_modifier &lhs,
+                                    text_modifier rhs) noexcept {
+  lhs = lhs | rhs;
+  return lhs;
+}
+
+inline constexpr bool has_flag(text_modifier value,
+                               text_modifier flag) noexcept {
+  return (static_cast<std::uint16_t>(value) &
+          static_cast<std::uint16_t>(flag)) != 0;
+}
 
 constexpr color_modifier operator|(color_modifier lhs,
                                    color_modifier rhs) noexcept {
@@ -79,7 +98,7 @@ inline constexpr std::array<std::array<std::string_view, 8>, 4> color_table{{
 
 } // namespace detail
 
-inline const std::string_view
+inline constexpr std::string_view
 to_string(color c, color_modifier m = color_modifier::none) noexcept {
   if (c == color::default_fg)
     return ansi::colors::default_fg;
@@ -93,48 +112,34 @@ to_string(color c, color_modifier m = color_modifier::none) noexcept {
   return detail::color_table[row][static_cast<std::size_t>(c)];
 }
 
-inline constexpr std::string_view to_string(text_modifier m) noexcept {
+inline std::string to_string(text_modifier m) {
   namespace mod = ansi::modifiers;
 
-  switch (m) {
-  case text_modifier::none:
-    return {};
+  std::string out;
+  const auto add = [&](text_modifier flag, std::string_view code) {
+    if (has_flag(m, flag))
+      out += code;
+  };
 
-  case text_modifier::bold:
-    return mod::bold;
-  case text_modifier::dim:
-    return mod::dim;
-  case text_modifier::italic:
-    return mod::italic;
-  case text_modifier::underline:
-    return mod::underline;
-  case text_modifier::blink:
-    return mod::blink;
-  case text_modifier::reverse:
-    return mod::reverse;
-  case text_modifier::hidden:
-    return mod::hidden;
-  case text_modifier::strikethrough:
-    return mod::strikethrough;
-  case text_modifier::double_underline:
-    return mod::double_underline;
-  case text_modifier::no_bold_dim:
-    return mod::no_bold_dim;
-  case text_modifier::no_italic:
-    return mod::no_italic;
-  case text_modifier::no_underline:
-    return mod::no_underline;
-  case text_modifier::no_blink:
-    return mod::no_blink;
-  case text_modifier::no_reverse:
-    return mod::no_reverse;
-  case text_modifier::no_hidden:
-    return mod::no_hidden;
-  case text_modifier::no_strikethrough:
-    return mod::no_strikethrough;
-  }
+  add(text_modifier::bold, mod::bold);
+  add(text_modifier::dim, mod::dim);
+  add(text_modifier::italic, mod::italic);
+  add(text_modifier::underline, mod::underline);
+  add(text_modifier::blink, mod::blink);
+  add(text_modifier::reverse, mod::reverse);
+  add(text_modifier::hidden, mod::hidden);
+  add(text_modifier::strikethrough, mod::strikethrough);
+  add(text_modifier::double_underline, mod::double_underline);
 
-  return {};
+  add(text_modifier::no_bold_dim, mod::no_bold_dim);
+  add(text_modifier::no_italic, mod::no_italic);
+  add(text_modifier::no_underline, mod::no_underline);
+  add(text_modifier::no_blink, mod::no_blink);
+  add(text_modifier::no_reverse, mod::no_reverse);
+  add(text_modifier::no_hidden, mod::no_hidden);
+  add(text_modifier::no_strikethrough, mod::no_strikethrough);
+
+  return out;
 }
 
 } // namespace petal

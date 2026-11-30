@@ -1,10 +1,13 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
+#include <concepts>
 #include <cstddef>
 #include <iomanip>
 #include <ios>
 #include <iostream>
+#include <iterator>
 #include <ostream>
 #include <ranges>
 #include <span>
@@ -55,9 +58,9 @@ template <cli_config C> consteval bool names_valid() {
       if (ch == ' ' || ch == '\t' || ch == '\n')
         return false;
     }
-
-    return true;
   }
+
+  return true;
 }
 
 template <cli_config C> consteval bool handlers_set() {
@@ -76,9 +79,9 @@ template <cli_config C> consteval bool names_unique() {
       if (cmds[i].name == cmds[j].name)
         return false;
     }
-
-    return true;
   }
+
+  return true;
 }
 
 template <cli_config C> consteval bool no_reserved_names() {

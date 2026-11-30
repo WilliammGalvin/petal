@@ -36,6 +36,14 @@ public:
 
   const std::string &program_name() const { return _program_name; }
   const std::vector<std::string> &raw_args() const { return _raw_args; }
+  const std::vector<arg> &args() const { return _args; }
+
+  // Parsed args hold views into _raw_args, so copying or moving would leave
+  // them dangling.
+  args_parser(const args_parser &) = delete;
+  args_parser &operator=(const args_parser &) = delete;
+  args_parser(args_parser &&) = delete;
+  args_parser &operator=(args_parser &&) = delete;
 
 private:
   std::string _program_name;
