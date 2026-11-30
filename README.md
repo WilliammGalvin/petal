@@ -1,25 +1,29 @@
 # petal
 
-Pretty CLI library for C++.
+Pretty CLI library for C++23.
 
 ## Features
 
 ### CLI input
 
-Support tool name aliases.
+Commands and options are declared with `constexpr` specs.
 
-Positional arguments are at the start and end at the first flag/option
-or at `--`.
+Positional arguments may appear before or after options; `--` ends option
+parsing.
 
 **Flags and options**:
 Long form: `--output file.txt` or `--output=file.txt`
-Short form: `-o file.txt` or `-ofile.txt`
+Short form: `-o file.txt`, `-ofile.txt`, or `-o=file.txt`
 Boolean flags: `--verbose` or `-v`, also negations like `--no-color`
 Combined short flags: `-abc`, equals `-a -b -c`
 Counted flags: `-vvv` for verbosity levels
 Repeatable options: `--include a --include b`
+Required options, defaults, and typed access via `value_as<T>()`
 
-**Sub commands**:
-Support nesting commands like `docker container ls`
+**Help**:
+Built-in `help` command and per-command `--help`, generated from the specs.
+Option lists render vertically, horizontally, or automatically to the terminal
+width. The format is selected with `help_style` in the CLI config.
 
-Built in help command
+Not yet implemented: command aliases and nested subcommands like
+`docker container ls`.

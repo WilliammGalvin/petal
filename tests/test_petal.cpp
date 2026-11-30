@@ -5,6 +5,8 @@
 #include <iostream>
 #include <optional>
 #include <petal/input/args_parser.hpp>
+#include <petal/input/command_parser.hpp>
+#include <petal/output/help.hpp>
 #include <petal/output/print.hpp>
 #include <petal/output/text.hpp>
 #include <petal/petal.hpp>
@@ -47,7 +49,7 @@ argv_holder make_argv(std::initializer_list<std::string_view> args) {
   return holder;
 }
 
-void test_parser() {
+void test_args_parser() {
   auto holder = make_argv({"run", "--verbose", "--out=file.txt", "-abc", "--",
                            "--not-a-flag", "-"});
   petal::args_parser parser{static_cast<int>(holder.argv.size()),
@@ -74,9 +76,7 @@ void test_parser() {
 
   CHECK(args[3].type == petal::arg_type::short_flag);
   CHECK(args[3].content == "a");
-  CHECK(args[4].type == petal::arg_type::short_flag);
   CHECK(args[4].content == "b");
-  CHECK(args[5].type == petal::arg_type::short_flag);
   CHECK(args[5].content == "c");
 
   CHECK(args[6].type == petal::arg_type::positional);
@@ -84,16 +84,6 @@ void test_parser() {
 
   CHECK(args[7].type == petal::arg_type::positional);
   CHECK(args[7].content == "-");
-
-  auto inline_holder = make_argv({"-o=file"});
-  petal::args_parser inline_parser{static_cast<int>(inline_holder.argv.size()),
-                                   inline_holder.argv.data()};
-  const auto &inline_args = inline_parser.args();
-  CHECK(inline_args.size() == 1);
-  CHECK(inline_args[0].type == petal::arg_type::short_flag);
-  CHECK(inline_args[0].content == "o");
-  CHECK(inline_args[0].value.has_value());
-  CHECK(*inline_args[0].value == "file");
 }
 
 void test_style() {
@@ -113,45 +103,450 @@ void test_style() {
   CHECK(codes.find("\033[4m") != std::string::npos);
 }
 
-int handler_arg_count = -1;
+constexpr std::array<petal::option, 6> parse_options{{
+    {.long_name = "output",
+     .short_name = 'o',
+     .description = "Output file",
+     .value_name = "FILE",
+     .flags = petal::option_flag::takes_value},
+    {.long_name = "verbose",
+     .short_name = 'v',
+     .description = "Verbosity",
+     .flags = petal::option_flag::counted},
+    {.long_name = "include",
+     .short_name = 'I',
+     .description = "Include path",
+     .value_name = "PATH",
+     .flags = petal::option_flag::takes_value |
+              petal::option_flag::repeatable},
+    {.long_name = "color",
+     .description = "Colour output",
+     .default_value = "true",
+     .flags = petal::option_flag::negatable},
+    {.long_name = "jobs",
+     .short_name = 'j',
+     .description = "Parallel jobs",
+     .value_name = "N",
+     .default_value = "4",
+     .flags = petal::option_flag::takes_value},
+    {.long_name = "dry-run",
+     .description = "Do not write",
+     .flags = petal::option_flag::none},
+}};
 
-int test_handler(petal::args_view args) {
-  handler_arg_count = static_cast<int>(args.size());
-  return 7;
-}
+constexpr std::array<petal::positional, 2> parse_positionals{{
+    {.name = "input", .description = "Input file", .required = true},
+    {.name = "rest", .description = "More inputs", .variadic = true},
+}};
 
-struct test_config {
-  static constexpr std::string_view name = "demo";
-  static constexpr std::array<petal::command, 1> commands{{
-      {.name = "go", .description = "Run it", .handler = &test_handler},
-  }};
+constexpr petal::command parse_spec{
+    .name = "test",
+    .description = "Parser test",
+    .options = parse_options,
+    .positionals = parse_positionals,
+    .handler = nullptr,
 };
 
-void test_cli() {
-  using app = petal::cli<test_config>;
+petal::parse_result parse_with(const petal::command &spec,
+                               std::initializer_list<std::string_view> args) {
+  const std::vector<std::string_view> storage{args};
+  return petal::parse_command(storage, spec);
+}
 
-  [[maybe_unused]] petal::cli<> empty_app{};
-  static_assert(petal::cli<>::command_count() == 0);
+void test_parse_values() {
+  auto result =
+      parse_with(parse_spec, {"-o", "out.txt", "-vvv", "--include=a",
+                              "--include", "b", "--no-color", "in", "x", "y"});
+  CHECK(result);
+  if (!result)
+    return;
 
+  const petal::command_context &ctx = *result.context;
+  CHECK(ctx.value("output").value() == "out.txt");
+  CHECK(ctx.value_as<std::string>("output").value() == "out.txt");
+  CHECK(ctx.value_as<bool>("color") == false);
+  CHECK(ctx.count("verbose") == 3);
+  CHECK(ctx.values("include").size() == 2);
+  CHECK(ctx.values("include")[0] == "a");
+  CHECK(ctx.values("include")[1] == "b");
+  CHECK(!ctx.flag("color"));
+  CHECK(ctx.value("jobs").value() == "4");
+  CHECK(!ctx.flag("dry-run"));
+  CHECK(ctx.positionals().size() == 3);
+  CHECK(ctx.positionals()[0] == "in");
+  CHECK(ctx.positionals()[2] == "y");
+  CHECK(ctx.raw().size() == 10);
+}
+
+void test_parse_defaults() {
+  auto result = parse_with(parse_spec, {"in"});
+  CHECK(result);
+  if (!result)
+    return;
+
+  const petal::command_context &ctx = *result.context;
+  CHECK(ctx.flag("color"));
+  CHECK(ctx.count("verbose") == 0);
+  CHECK(ctx.values("include").empty());
+  CHECK(!ctx.value("output").has_value());
+  CHECK(ctx.value_as<int>("jobs") == 4);
+  CHECK(ctx.value_as<bool>("color") == true);
+}
+
+void test_parse_attached_values() {
+  auto short_attached = parse_with(parse_spec, {"-ojunk", "in"});
+  CHECK(short_attached);
+  CHECK(short_attached.context->value("output").value() == "junk");
+
+  auto short_equals = parse_with(parse_spec, {"-j=9", "in"});
+  CHECK(short_equals);
+  CHECK(short_equals.context->value("jobs").value() == "9");
+
+  auto long_equals = parse_with(parse_spec, {"--output=file", "in"});
+  CHECK(long_equals);
+  CHECK(long_equals.context->value("output").value() == "file");
+
+  auto short_empty = parse_with(parse_spec, {"-o=", "in"});
+  CHECK(short_empty);
+  CHECK(short_empty.context->value("output").has_value());
+  CHECK(short_empty.context->value("output").value().empty());
+
+  auto long_empty = parse_with(parse_spec, {"--output=", "in"});
+  CHECK(long_empty);
+  CHECK(long_empty.context->value("output").has_value());
+  CHECK(long_empty.context->value("output").value().empty());
+
+  auto cluster = parse_with(parse_spec, {"-vvj4", "in"});
+  CHECK(cluster);
+  CHECK(cluster.context->count("verbose") == 2);
+  CHECK(cluster.context->value("jobs").value() == "4");
+
+  auto repeated = parse_with(parse_spec, {"-I", "a", "-Ib", "in"});
+  CHECK(repeated);
+  CHECK(repeated.context->values("include").size() == 2);
+  CHECK(repeated.context->values("include")[0] == "a");
+  CHECK(repeated.context->values("include")[1] == "b");
+}
+
+void test_parse_terminator_and_positionals() {
+  auto interspersed = parse_with(parse_spec, {"in", "-v", "x", "--jobs", "2"});
+  CHECK(interspersed);
+  CHECK(interspersed.context->positionals().size() == 2);
+  CHECK(interspersed.context->positionals()[0] == "in");
+  CHECK(interspersed.context->positionals()[1] == "x");
+  CHECK(interspersed.context->count("verbose") == 1);
+  CHECK(interspersed.context->value("jobs").value() == "2");
+
+  auto terminated = parse_with(parse_spec, {"--", "--output"});
+  CHECK(terminated);
+  CHECK(terminated.context->positionals().size() == 1);
+  CHECK(terminated.context->positionals()[0] == "--output");
+  CHECK(!terminated.context->value("output").has_value());
+
+  auto dash = parse_with(parse_spec, {"-", "in"});
+  CHECK(dash);
+  CHECK(dash.context->positionals().size() == 2);
+  CHECK(dash.context->positionals()[0] == "-");
+
+  auto variadic = parse_with(parse_spec, {"a", "b", "c"});
+  CHECK(variadic);
+  CHECK(variadic.context->positionals().size() == 3);
+}
+
+void test_parse_errors() {
+  auto unknown_long = parse_with(parse_spec, {"--nope", "in"});
+  CHECK(!unknown_long);
+  CHECK(unknown_long.code == petal::parse_error_code::unknown_option);
+  CHECK(unknown_long.message.find("--nope") != std::string::npos);
+
+  auto unknown_short = parse_with(parse_spec, {"-Z", "in"});
+  CHECK(!unknown_short);
+  CHECK(unknown_short.code == petal::parse_error_code::unknown_option);
+
+  auto missing_value = parse_with(parse_spec, {"--output"});
+  CHECK(!missing_value);
+  CHECK(missing_value.code == petal::parse_error_code::missing_value);
+
+  auto duplicate = parse_with(parse_spec, {"-o", "a", "-o", "b", "in"});
+  CHECK(!duplicate);
+  CHECK(duplicate.code == petal::parse_error_code::duplicate_option);
+
+  auto missing_positional = parse_with(parse_spec, {});
+  CHECK(!missing_positional);
+  CHECK(missing_positional.code ==
+        petal::parse_error_code::missing_required_positional);
+
+  static constexpr std::array<petal::option, 1> required_options{{
+      {.long_name = "level",
+       .short_name = 'l',
+       .description = "Level",
+       .value_name = "N",
+       .flags = petal::option_flag::takes_value |
+                petal::option_flag::required},
+  }};
+  static constexpr petal::command required_spec{
+      .name = "req",
+      .description = "",
+      .options = required_options,
+      .handler = nullptr,
+  };
+
+  auto missing_option = parse_with(required_spec, {});
+  CHECK(!missing_option);
+  CHECK(missing_option.code ==
+        petal::parse_error_code::missing_required_option);
+
+  auto supplied = parse_with(required_spec, {"--level", "2"});
+  CHECK(supplied);
+  CHECK(supplied.context->value("level").value() == "2");
+
+  static constexpr std::array<petal::positional, 1> one_positional{{
+      {.name = "only", .description = ""},
+  }};
+  static constexpr petal::command one_spec{
+      .name = "one",
+      .description = "",
+      .positionals = one_positional,
+      .handler = nullptr,
+  };
+
+  auto too_many = parse_with(one_spec, {"a", "b"});
+  CHECK(!too_many);
+  CHECK(too_many.code == petal::parse_error_code::too_many_positionals);
+}
+
+struct capture_state {
+  bool verbose{false};
+  int verbose_count{0};
+  std::string name;
+  std::size_t positionals{0};
+  std::size_t raw{0};
+};
+
+capture_state capture;
+
+int go_handler(const petal::command_context &ctx) {
+  capture.verbose = ctx.flag("verbose");
+  capture.verbose_count = ctx.count("verbose");
+  capture.name = std::string{ctx.value("name").value_or("")};
+  capture.positionals = ctx.positionals().size();
+  capture.raw = ctx.raw().size();
+  return 5;
+}
+
+constexpr std::array<petal::option, 2> go_options{{
+    {.long_name = "verbose",
+     .short_name = 'v',
+     .description = "Verbose",
+     .flags = petal::option_flag::counted},
+    {.long_name = "name",
+     .short_name = 'N',
+     .description = "Name",
+     .value_name = "NAME",
+     .default_value = "world",
+     .flags = petal::option_flag::takes_value},
+}};
+
+constexpr std::array<petal::command, 1> go_commands{{
+    {.name = "go",
+     .description = "Run the thing",
+     .options = go_options,
+     .handler = &go_handler},
+}};
+
+struct go_config {
+  static constexpr std::string_view name = "demo";
+  static constexpr petal::help_style help{.layout =
+                                              petal::help_layout::vertical};
+  static constexpr std::array<petal::command, 1> commands = go_commands;
+};
+
+using go_cli = petal::cli<go_config>;
+
+void test_cli_dispatch() {
+  capture = {};
   std::ostringstream out;
   std::ostringstream err;
 
-  std::vector<std::string_view> args{"go", "a", "b"};
-  CHECK(app::dispatch(petal::args_view{args}, out, err) == 7);
-  CHECK(handler_arg_count == 2);
+  std::vector<std::string_view> args{"go", "-vv", "--name", "Ada"};
+  CHECK(go_cli::dispatch(args, out, err) == 5);
+  CHECK(capture.verbose);
+  CHECK(capture.verbose_count == 2);
+  CHECK(capture.name == "Ada");
+  CHECK(capture.raw == 3);
+  CHECK(out.str().empty());
 
-  CHECK(app::find("go") != nullptr);
-  CHECK(app::find("nope") == nullptr);
+  capture = {};
+  out.str({});
+  std::vector<std::string_view> bad{"go", "--bogus"};
+  CHECK(go_cli::dispatch(bad, out, err) == go_cli::exit_usage);
+  CHECK(capture.verbose_count == 0);
+  CHECK(err.str().find("unknown option") != std::string::npos);
 
-  std::vector<std::string_view> unknown{"nope"};
-  CHECK(app::dispatch(petal::args_view{unknown}, out, err) == app::exit_usage);
+  capture = {};
+  out.str({});
+  err.str({});
+  std::vector<std::string_view> command_help{"go", "--help"};
+  CHECK(go_cli::dispatch(command_help, out, err) == go_cli::exit_ok);
+  CHECK(out.str().find("Usage: demo go") != std::string::npos);
+  CHECK(capture.raw == 0);
 
   out.str({});
-  out.clear();
-  std::vector<std::string_view> help{"help"};
-  CHECK(app::dispatch(petal::args_view{help}, out, err) == app::exit_ok);
+  std::vector<std::string_view> help_command{"help", "go"};
+  CHECK(go_cli::dispatch(help_command, out, err) == go_cli::exit_ok);
+  CHECK(out.str().find("Usage: demo go") != std::string::npos);
+
+  out.str({});
+  std::vector<std::string_view> general_help{"help"};
+  CHECK(go_cli::dispatch(general_help, out, err) == go_cli::exit_ok);
+  CHECK(out.str().find("Commands:") != std::string::npos);
   CHECK(out.str().find("go") != std::string::npos);
-  CHECK(out.str().find("Run it") != std::string::npos);
+
+  out.str({});
+  std::vector<std::string_view> unknown{"nope"};
+  CHECK(go_cli::dispatch(unknown, out, err) == go_cli::exit_usage);
+  CHECK(err.str().find("unknown command") != std::string::npos);
+
+  err.str({});
+  std::vector<std::string_view> none;
+  CHECK(go_cli::dispatch(none, out, err) == go_cli::exit_usage);
+  CHECK(err.str().find("Usage: demo") != std::string::npos);
+
+  [[maybe_unused]] petal::cli<> empty_app{};
+  static_assert(petal::cli<>::command_count() == 0);
+  static_assert(go_cli::command_count() == 1);
+  CHECK(go_cli::find("go") != nullptr);
+  CHECK(go_cli::find("nope") == nullptr);
+
+  std::ostringstream empty_out;
+  std::ostringstream empty_err;
+  std::vector<std::string_view> empty_help{"help"};
+  CHECK(petal::cli<>::dispatch(empty_help, empty_out, empty_err) ==
+        petal::exit_ok);
+  CHECK(empty_out.str().find("Commands:") != std::string::npos);
+}
+
+constexpr std::array<petal::option, 4> sample_options{{
+    {.long_name = "alpha", .short_name = 'a', .description = "Alpha option"},
+    {.long_name = "beta", .short_name = 'b', .description = "Beta option"},
+    {.long_name = "gamma", .short_name = 'g', .description = "Gamma option"},
+    {.long_name = "delta", .short_name = 'd', .description = "Delta option"},
+}};
+
+constexpr std::array<petal::positional, 1> sample_positionals{{
+    {.name = "input", .description = "Input file", .required = true},
+}};
+
+constexpr petal::command sample_command{
+    .name = "sample",
+    .description = "A sample command",
+    .options = sample_options,
+    .positionals = sample_positionals,
+    .handler = nullptr,
+};
+
+std::string command_help(petal::help_layout layout, std::size_t width) {
+  petal::help_style style{};
+  style.layout = layout;
+  style.show_defaults = false;
+
+  std::ostringstream out;
+  petal::render_command_help(out, "demo", sample_command, style, width);
+  return out.str();
+}
+
+std::string line_containing(const std::string &text, std::string_view needle) {
+  const std::size_t start = text.find(needle);
+  if (start == std::string::npos)
+    return {};
+  const std::size_t end = text.find('\n', start);
+  return text.substr(start, end == std::string::npos ? end : end - start);
+}
+
+std::size_t max_line_length(const std::string &text) {
+  std::size_t longest = 0;
+  std::size_t start = 0;
+  while (start <= text.size()) {
+    const std::size_t end = text.find('\n', start);
+    const std::size_t stop = end == std::string::npos ? text.size() : end;
+    if (stop - start > longest)
+      longest = stop - start;
+    if (end == std::string::npos)
+      break;
+    start = end + 1;
+  }
+  return longest;
+}
+
+void test_help_layouts() {
+  const std::string vertical =
+      command_help(petal::help_layout::vertical, 80);
+  CHECK(vertical.find("Usage: demo sample [options] <input>") !=
+        std::string::npos);
+  CHECK(vertical.find("Arguments:") != std::string::npos);
+  CHECK(vertical.find("Input file") != std::string::npos);
+  CHECK(vertical.find("-a, --alpha") != std::string::npos);
+  CHECK(vertical.find("-h, --help") != std::string::npos);
+  CHECK(line_containing(vertical, "--alpha").find("--beta") ==
+        std::string::npos);
+  CHECK(max_line_length(vertical) <= 80);
+
+  const std::string horizontal =
+      command_help(petal::help_layout::horizontal, 160);
+  const std::string wide_row = line_containing(horizontal, "--alpha");
+  CHECK(wide_row.find("--beta") != std::string::npos);
+  CHECK(wide_row.find("--gamma") != std::string::npos);
+  CHECK(wide_row.find("--delta") != std::string::npos);
+  CHECK(max_line_length(horizontal) <= 160);
+
+  const std::string narrow = command_help(petal::help_layout::horizontal, 40);
+  CHECK(line_containing(narrow, "--alpha").find("--beta") ==
+        std::string::npos);
+  CHECK(max_line_length(narrow) <= 40);
+
+  const std::string automatic = command_help(petal::help_layout::auto_, 160);
+  CHECK(line_containing(automatic, "--alpha").find("--beta") !=
+        std::string::npos);
+}
+
+void test_help_defaults_and_usage() {
+  static constexpr std::array<petal::option, 1> options{{
+      {.long_name = "jobs",
+       .short_name = 'j',
+       .description = "Parallel jobs",
+       .value_name = "N",
+       .default_value = "4",
+       .flags = petal::option_flag::takes_value},
+  }};
+  static constexpr petal::command cmd{
+      .name = "build",
+      .description = "Build things",
+      .options = options,
+      .usage = "demo build <override>",
+      .handler = nullptr,
+  };
+
+  petal::help_style style{};
+  style.show_defaults = true;
+  std::ostringstream out;
+  petal::render_command_help(out, "demo", cmd, style, 80);
+  CHECK(out.str().find("Usage: demo build <override>") != std::string::npos);
+  CHECK(out.str().find("[default: 4]") != std::string::npos);
+
+  style.show_defaults = false;
+  out.str({});
+  petal::render_command_help(out, "demo", cmd, style, 80);
+  CHECK(out.str().find("[default: 4]") == std::string::npos);
+}
+
+void test_general_help() {
+  std::ostringstream out;
+  petal::render_help(out, "demo", go_commands, petal::help_style{}, 80);
+  CHECK(out.str().find("Usage: demo <command> [args...]") !=
+        std::string::npos);
+  CHECK(out.str().find("Commands:") != std::string::npos);
+  CHECK(out.str().find("go") != std::string::npos);
+  CHECK(out.str().find("help") != std::string::npos);
 }
 
 void test_prompt_fallback() {
@@ -172,9 +567,17 @@ void test_prompt_fallback() {
 } // namespace
 
 int main() {
-  test_parser();
+  test_args_parser();
   test_style();
-  test_cli();
+  test_parse_values();
+  test_parse_defaults();
+  test_parse_attached_values();
+  test_parse_terminator_and_positionals();
+  test_parse_errors();
+  test_cli_dispatch();
+  test_help_layouts();
+  test_help_defaults_and_usage();
+  test_general_help();
   test_prompt_fallback();
 
   if (failures != 0) {

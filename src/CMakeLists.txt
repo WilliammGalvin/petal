@@ -1,6 +1,7 @@
 add_library(petal
     petal.cpp
     input/args_parser.cpp
+    input/command_parser.cpp
 )
 add_library(petal::petal ALIAS petal)
 
@@ -11,8 +12,12 @@ target_sources(petal
         FILES
             "${PROJECT_SOURCE_DIR}/include/petal/petal.hpp"
             "${PROJECT_SOURCE_DIR}/include/petal/input/args_parser.hpp"
+            "${PROJECT_SOURCE_DIR}/include/petal/input/command_context.hpp"
+            "${PROJECT_SOURCE_DIR}/include/petal/input/command_parser.hpp"
+            "${PROJECT_SOURCE_DIR}/include/petal/input/command_spec.hpp"
             "${PROJECT_SOURCE_DIR}/include/petal/input/console_input.hpp"
             "${PROJECT_SOURCE_DIR}/include/petal/output/ansi.hpp"
+            "${PROJECT_SOURCE_DIR}/include/petal/output/help.hpp"
             "${PROJECT_SOURCE_DIR}/include/petal/output/print.hpp"
             "${PROJECT_SOURCE_DIR}/include/petal/output/text.hpp"
             "${PROJECT_SOURCE_DIR}/include/petal/ui/bool_input.hpp"

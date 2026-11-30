@@ -4,11 +4,13 @@
 #include <array>
 #include <concepts>
 #include <cstddef>
-#include <iomanip>
-#include <ios>
 #include <iostream>
 #include <iterator>
 #include <ostream>
+#include <petal/input/command_context.hpp>
+#include <petal/input/command_parser.hpp>
+#include <petal/input/command_spec.hpp>
+#include <petal/output/help.hpp>
 #include <ranges>
 #include <span>
 #include <string>
@@ -18,15 +20,13 @@
 namespace petal {
 
 using args_view = std::span<const std::string_view>;
-using handler_fn = int (*)(args_view);
 
 inline constexpr int exit_ok = 0;
 inline constexpr int exit_usage = 2;
 
-struct command {
-  std::string_view name;
-  std::string_view description;
-  handler_fn handler{nullptr};
+struct empty_cli_config {
+  static constexpr std::string_view name = "";
+  static constexpr std::array<command, 0> commands{};
 };
 
 template <typename T>
@@ -37,27 +37,110 @@ concept cli_config = requires {
                         command>;
 };
 
-struct empty_cli_config {
-  static constexpr std::string_view name = "";
-  static constexpr std::array<command, 0> commands{};
-};
-
 namespace detail {
 
 inline constexpr std::string_view reserved_help = "help";
+inline constexpr std::string_view reserved_version = "version";
+
+template <typename T>
+concept has_help_style = requires {
+  { T::help } -> std::convertible_to<help_style>;
+};
 
 template <cli_config C>
 constexpr std::size_t command_count_v = std::size(C::commands);
 
-template <cli_config C> consteval bool names_valid() {
-  for (const command &cmd : C::commands) {
-    if (cmd.name.empty() || cmd.name.front() == '-')
+consteval bool name_valid(std::string_view name) {
+  if (name.empty() || name.front() == '-')
+    return false;
+
+  for (const char ch : name) {
+    if (ch == ' ' || ch == '\t' || ch == '\n' || ch == '=')
+      return false;
+  }
+
+  return true;
+}
+
+consteval bool short_name_valid(char name) {
+  if (name == '\0')
+    return true;
+
+  const auto ch = static_cast<unsigned char>(name);
+  return ch >= 0x21U && ch <= 0x7EU && name != '-' && name != '=';
+}
+
+consteval bool options_valid(std::span<const option> options) {
+  for (std::size_t i = 0; i < options.size(); ++i) {
+    const option &opt = options[i];
+
+    if (!name_valid(opt.long_name) || !short_name_valid(opt.short_name))
       return false;
 
-    for (const char ch : cmd.name) {
-      if (ch == ' ' || ch == '\t' || ch == '\n')
+    if (opt.long_name == reserved_help || opt.long_name == reserved_version)
+      return false;
+
+    if (opt.short_name == 'h')
+      return false;
+
+    const bool takes_value = has_flag(opt.flags, option_flag::takes_value);
+    const bool counted = has_flag(opt.flags, option_flag::counted);
+    const bool negatable = has_flag(opt.flags, option_flag::negatable);
+    const bool repeatable = has_flag(opt.flags, option_flag::repeatable);
+    const bool required = has_flag(opt.flags, option_flag::required);
+
+    if (required && !takes_value)
+      return false;
+
+    if (counted && takes_value)
+      return false;
+
+    if (negatable && (takes_value || counted || repeatable))
+      return false;
+
+    for (std::size_t j = i + 1; j < options.size(); ++j) {
+      if (opt.long_name == options[j].long_name)
+        return false;
+
+      if (opt.short_name != '\0' && opt.short_name == options[j].short_name)
         return false;
     }
+  }
+
+  return true;
+}
+
+consteval bool positionals_valid(std::span<const positional> positionals) {
+  bool seen_optional = false;
+
+  for (std::size_t i = 0; i < positionals.size(); ++i) {
+    const positional &spec = positionals[i];
+
+    if (!name_valid(spec.name))
+      return false;
+
+    if (spec.variadic && i + 1 != positionals.size())
+      return false;
+
+    if (!spec.required) {
+      seen_optional = true;
+    } else if (seen_optional) {
+      return false;
+    }
+
+    for (std::size_t j = i + 1; j < positionals.size(); ++j) {
+      if (spec.name == positionals[j].name)
+        return false;
+    }
+  }
+
+  return true;
+}
+
+template <cli_config C> consteval bool names_valid() {
+  for (const command &cmd : C::commands) {
+    if (!name_valid(cmd.name))
+      return false;
   }
 
   return true;
@@ -93,19 +176,36 @@ template <cli_config C> consteval bool no_reserved_names() {
   return true;
 }
 
+template <cli_config C> consteval bool options_valid_all() {
+  for (const command &cmd : C::commands) {
+    if (!options_valid(cmd.options))
+      return false;
+  }
+
+  return true;
+}
+
+template <cli_config C> consteval bool positionals_valid_all() {
+  for (const command &cmd : C::commands) {
+    if (!positionals_valid(cmd.positionals))
+      return false;
+  }
+
+  return true;
+}
+
+template <cli_config C> constexpr help_style help_style_of() {
+  if constexpr (has_help_style<C>)
+    return C::help;
+  else
+    return help_style{};
+}
+
 template <cli_config C> consteval auto make_command_table() {
   std::array<command, command_count_v<C>> table{};
   std::ranges::copy(C::commands, table.begin());
   std::ranges::sort(table, {}, &command::name);
   return table;
-}
-
-template <cli_config C> consteval std::size_t longest_name() {
-  std::size_t longest = reserved_help.size();
-  for (const command &cmd : C::commands)
-    longest = std::max(longest, cmd.name.size());
-
-  return longest;
 }
 
 } // namespace detail
@@ -120,6 +220,14 @@ template <cli_config Config = empty_cli_config> class cli {
                 "petal: command names must be unique");
   static_assert(detail::no_reserved_names<Config>(),
                 "petal: command names must not be reserved words");
+  static_assert(detail::options_valid_all<Config>(),
+                "petal: option specs must have valid, unique names; 'help', "
+                "'version', and '-h' are reserved; required implies a value; "
+                "counted and value are exclusive; negatable flags cannot take "
+                "values or repeat");
+  static_assert(detail::positionals_valid_all<Config>(),
+                "petal: positional specs must be named and unique, required "
+                "must come before optional, and variadic must be last");
 
 public:
   static constexpr int exit_ok = petal::exit_ok;
@@ -146,8 +254,7 @@ public:
     return dispatch(args, out, err);
   }
 
-  [[nodiscard]] static int dispatch(args_view args,
-                                    std::ostream &out = std::cout,
+  [[nodiscard]] static int dispatch(args_view args, std::ostream &out = std::cout,
                                     std::ostream &err = std::cerr) {
     if (args.empty()) {
       print_help(err);
@@ -156,44 +263,70 @@ public:
 
     const std::string_view first = args.front();
     if (first == detail::reserved_help || first == "-h" || first == "--help") {
+      if (args.size() > 1) {
+        if (const command *cmd = find(args[1])) {
+          print_command_help(*cmd, out);
+          return exit_ok;
+        }
+      }
+
       print_help(out);
       return exit_ok;
     }
 
-    if (const command *cmd = find(first))
-      return cmd->handler(args.subspan(1));
+    const command *cmd = find(first);
+    if (!cmd) {
+      err << _program_name() << ": unknown command '" << first << "'\n"
+          << "Run '" << _program_name() << " help' for usage.\n";
+      return exit_usage;
+    }
 
-    err << _program_name() << ": unknown command '" << first << "'\n"
-        << "Run '" << _program_name() << " help' for usage.\n";
-    return exit_usage;
+    const args_view rest = args.subspan(1);
+    if (_wants_help(rest)) {
+      print_command_help(*cmd, out);
+      return exit_ok;
+    }
+
+    parse_result parsed = parse_command(rest, *cmd);
+    if (!parsed) {
+      err << _program_name() << ": " << parsed.message << "\n"
+          << "Run '" << _program_name() << " help " << cmd->name
+          << "' for usage.\n";
+      return exit_usage;
+    }
+
+    return cmd->handler(*parsed.context);
   }
 
   static void print_help(std::ostream &os) {
-    constexpr std::size_t width = detail::longest_name<Config>();
-    os << "Usage: " << _program_name() << " <command> [args...]\n\n";
-    os << "Commands:\n";
-    for (const command &cmd : _table)
-      _row(os, cmd.name, cmd.description, width);
-    _row(os, detail::reserved_help, "Show this help message", width);
+    render_help(os, _program_name(), _table, _style(), 0);
+  }
+
+  static void print_command_help(const command &cmd, std::ostream &os) {
+    render_command_help(os, _program_name(), cmd, _style(), 0);
   }
 
 private:
+  static constexpr help_style _style() {
+    return detail::help_style_of<Config>();
+  }
+
+  static bool _wants_help(args_view args) noexcept {
+    for (const std::string_view arg : args) {
+      if (arg == "--")
+        return false;
+
+      if (arg == "-h" || arg == "--help")
+        return true;
+    }
+
+    return false;
+  }
+
   static constexpr auto _table = detail::make_command_table<Config>();
 
   static constexpr std::string_view _program_name() noexcept {
     return Config::name.empty() ? std::string_view{"app"} : Config::name;
-  }
-
-  static void _row(std::ostream &os, std::string_view name,
-                   std::string_view description, std::size_t width) {
-    os << " ";
-    if (description.empty()) {
-      os << name << "\n";
-      return;
-    }
-
-    os << std::left << std::setw(static_cast<int>(width)) << name << "  "
-       << description << "\n";
   }
 };
 
