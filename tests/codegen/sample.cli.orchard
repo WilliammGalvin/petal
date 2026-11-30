@@ -1,0 +1,46 @@
+name = "sample";
+namespace = "sample_cli";
+description = "Generated CLI test";
+
+help {
+  layout = "vertical";
+  show_defaults = true;
+}
+
+commands = [
+  {
+    name = "greet";
+    description = "Greet someone";
+    options = [
+      {
+        long = "shout";
+        short = "s";
+        description = "Uppercase the greeting";
+      },
+      {
+        long = "name";
+        short = "n";
+        description = "Name to greet";
+        value_name = "NAME";
+        default = "world";
+        takes_value = true;
+      },
+      {
+        long = "style";
+        description = "Style the output";
+        negatable = true;
+      },
+    ];
+    positionals = [
+      {
+        name = "who";
+        description = "Who to greet";
+        variadic = true;
+      },
+    ];
+  },
+  {
+    name = "info";
+    description = "Show information";
+  },
+];

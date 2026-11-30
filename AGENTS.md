@@ -14,15 +14,23 @@ ctest --test-dir build --output-on-failure
 ./build/examples/cherry_cli_demo help
 ```
 
-- Tests are an assert-based CTest target in `tests/` (`PETAL_BUILD_TESTS`, ON
-  for top-level builds). There is no CI, linter, or formatter config.
-  Verification is a clean build plus `ctest` plus the demo binary; exercise
-  `init` manually in a real TTY when touching the UI code.
+- Tests are assert-based CTest targets in `tests/` (`petal_tests`,
+  `petal_render_tests`, and `petal_codegen_tests` when codegen is enabled;
+  `PETAL_BUILD_TESTS` is ON for top-level builds). There is no CI, linter, or
+  formatter config. Verification is a clean build plus `ctest` plus the demo
+  binaries; exercise `init` manually in a real TTY when touching the UI code.
 - `build/` and `.cache/` are local artifacts; never commit them.
 - Warnings are `-Wall -Wextra -Wpedantic -Wshadow -Wconversion`; build with
   `-DPETAL_WARNINGS_AS_ERRORS=ON` to enforce before handing off.
 - For a library-only check use `-DPETAL_BUILD_EXAMPLES=OFF
   -DPETAL_BUILD_TESTS=OFF`.
+- Codegen is optional and depends on dotorchard:
+  ```sh
+  cmake -S . -B build -DPETAL_BUILD_CODEGEN=ON \
+    -DORCHARD_DOT_SOURCE_DIR=../dotorchard
+  ```
+  Or omit `ORCHARD_DOT_SOURCE_DIR` and provide an installed `orchard-dot`
+  through `CMAKE_PREFIX_PATH`.
 
 ## CLI model
 
@@ -53,6 +61,54 @@ ctest --test-dir build --output-on-failure
   -> 80; the render helpers accept an explicit width for deterministic tests.
 - `args_parser` remains a schema-less utility; `cli` does not use it.
 
+## Rendering layer
+
+- `include/petal/render/` is a concept-based layout engine. A node satisfies
+  `renderable` when it provides `measure(const context&) -> size` and
+  `render(const context&, std::ostream&)`.
+- Core nodes: `text`, `vertical`/`horizontal` (`vstack`/`hstack`), `align`,
+  `pad`, and `repeat(count, make)` for homogeneous runtime lists. Custom nodes
+  only need to satisfy the concept.
+- Entry points: `draw(node, out, {.width, .palette})` and
+  `render_to_string(node, opts)`.
+- Structure and policies are compile-time (`align<alignment::center>`, stack
+  types); strings, widths, and themes are runtime data. `repeat` factories must
+  be deterministic and const-callable because both `measure` and `render` call
+  them.
+- `text` wrapping collapses runs of spaces and hard-breaks overlong words.
+  `display_width` strips ANSI CSI sequences and counts one column per UTF-8
+  code point; wide/combining characters are not handled yet.
+- Not implemented yet: `box`, `rule`, `banner`, `table`, and migrating help
+  onto the renderer. The current help implementation still has its own
+  width/wrap code.
+
+## Code generator
+
+- `tools/petal_gen.cpp` builds `petal-gen`, which reads an `.orchard` CLI spec
+  and emits a C++ header. It is enabled by `PETAL_BUILD_CODEGEN` (OFF by
+  default) and requires dotorchard (`ORCHARD_DOT_SOURCE_DIR` or
+  `find_package(orchard-dot CONFIG)`).
+- The spec format uses lists of tables: top-level `name`, optional
+  `namespace`/`description`/`help`, and a `commands` list. Each command has
+  `name`, optional `description`/`handler`/`usage`/`epilog`, and optional
+  `options` and `positionals` lists. Option keys: `long`, `short`,
+  `description`, `value_name`, `default`, `takes_value`, `repeatable`,
+  `counted`, `negatable`, `required`, `hidden`.
+- The generator embeds an Orchard schema, validates the document, then mirrors
+  petal's semantic rules (reserved names, uniqueness, flag combinations,
+  positional ordering) with source-located diagnostics.
+- Generated headers contain option/positional arrays, a `config` struct, an
+  `app` alias, handler declarations, and `namespace::run(argc, argv)`. Handler
+  names default to `cmd_<sanitized command>`; a `handler` field overrides.
+  Namespaces default to `<sanitized name>_cli`. Negatable options default to
+  `true` unless `default` is set.
+- `cmake/PetalCodegen.cmake` provides `petal_add_cli(target SPEC ...)`, which
+  runs the generator, adds the header to the target, and adds its directory to
+  the include path. `PETAL_INSTALL` installs `petal-gen` and the helper;
+  `petal-config.cmake` includes the helper.
+- Codegen tests live in `tests/codegen/`; they are skipped when `petal-gen` is
+  not built. Invalid specs are tested through CTest `WILL_FAIL` cases.
+
 ## Layout
 
 - `include/petal/petal.hpp` — header-only `cli<Config>`: command table,
@@ -64,10 +120,14 @@ ctest --test-dir build --output-on-failure
 - `include/petal/output/` — ANSI constants, color/text-modifier enums,
   `fg`/`bg`/`with_text`/`with_style`, `print`/`println`, and `help.hpp`
   (vertical/horizontal help rendering).
+- `include/petal/render/` — concept-based rendering core: `text`, stacks,
+  alignment, padding, repetition, themes, and `draw`/`render_to_string`.
 - `include/petal/ui/` — interactive prompts (`multi_input`, `get_bool_input`)
   layered on `console_input`.
-- `examples/cherry_cli_demo.cpp` — canonical spec/handler usage and the de
-  facto smoke test.
+- `examples/cherry_cli_demo.cpp` and `examples/render_demo.cpp` — canonical
+  CLI and rendering usage. `examples/codegen/` shows a generated CLI.
+- `tools/petal_gen.cpp` — the `.orchard` CLI generator.
+- `cmake/PetalCodegen.cmake` — `petal_add_cli` CMake helper.
 
 ## Gotchas
 
@@ -84,3 +144,6 @@ ctest --test-dir build --output-on-failure
   index when stdin is not a TTY.
 - README still overstates only two things: command aliases and nested
   subcommands. Everything else listed there is implemented.
+- Generated headers must be regenerated when the spec changes; use
+  `petal_add_cli` rather than running `petal-gen` by hand in build rules.
+  `petal-gen` is only installed when `PETAL_BUILD_CODEGEN` was enabled.

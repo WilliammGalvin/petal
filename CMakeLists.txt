@@ -18,6 +18,9 @@ option(PETAL_WARNINGS_AS_ERRORS
 option(PETAL_BUILD_TESTS
   "Build the test suite" ${PROJECT_IS_TOP_LEVEL})
 
+option(PETAL_BUILD_CODEGEN
+  "Build petal-gen for .orchard CLI specs" OFF)
+
 if(PROJECT_IS_TOP_LEVEL)
   set(CMAKE_CXX_STANDARD_REQUIRED ON)
   set(CMAKE_CXX_EXTENSIONS OFF)
@@ -29,6 +32,20 @@ if(PROJECT_IS_TOP_LEVEL)
 endif()
 
 add_subdirectory(src)
+
+if(PETAL_BUILD_CODEGEN)
+  if(DEFINED ORCHARD_DOT_SOURCE_DIR)
+    get_filename_component(ORCHARD_DOT_SOURCE_DIR
+      "${ORCHARD_DOT_SOURCE_DIR}" ABSOLUTE)
+    add_subdirectory("${ORCHARD_DOT_SOURCE_DIR}"
+      "${CMAKE_BINARY_DIR}/_orchard_dot")
+  else()
+    find_package(orchard-dot CONFIG REQUIRED)
+  endif()
+
+  add_subdirectory(tools)
+  include(cmake/PetalCodegen.cmake)
+endif()
 
 if(PETAL_BUILD_EXAMPLES)
   add_subdirectory(examples)
@@ -70,6 +87,7 @@ if(PETAL_INSTALL)
   install(FILES
         "${CMAKE_CURRENT_BINARY_DIR}/petal-config.cmake"
         "${CMAKE_CURRENT_BINARY_DIR}/petal-config-version.cmake"
+        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/PetalCodegen.cmake"
         DESTINATION "${PETAL_INSTALL_CMAKEDIR}"
     )
 endif()

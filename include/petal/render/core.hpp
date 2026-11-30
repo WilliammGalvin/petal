@@ -1,0 +1,272 @@
+#pragma once
+
+#include <algorithm>
+#include <concepts>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <iostream>
+#include <iterator>
+#include <ostream>
+#include <petal/output/print.hpp>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <sys/ioctl.h>
+#include <unistd.h>
+#include <utility>
+#include <vector>
+
+namespace petal::render {
+
+struct size {
+  std::size_t width{};
+  std::size_t height{};
+
+  friend constexpr bool operator==(size, size) = default;
+};
+
+struct theme {
+  style border{};
+  style heading{};
+  style option{};
+  style description{};
+  style muted{};
+};
+
+namespace themes {
+
+inline constexpr theme plain{};
+
+inline constexpr theme dark{
+    .border = style{.fg = color::black, .bright_fg = true},
+    .heading = style{.fg = color::cyan, .tm = text_modifier::bold},
+    .option = style{.fg = color::yellow},
+    .muted = style{.fg = color::black, .bright_fg = true},
+};
+
+} // namespace themes
+
+struct context {
+  std::size_t width;
+  const theme &palette;
+};
+
+template <typename T>
+concept renderable = requires(const T &node, const context &ctx,
+                              std::ostream &out) {
+  { node.measure(ctx) } -> std::convertible_to<size>;
+  { node.render(ctx, out) } -> std::same_as<void>;
+};
+
+template <typename... Ts>
+concept renderable_pack = (renderable<Ts> && ...);
+
+struct spacing {
+  std::size_t value{1};
+};
+
+struct padding {
+  std::size_t left{};
+  std::size_t right{};
+  std::size_t top{};
+  std::size_t bottom{};
+};
+
+enum class alignment : std::uint8_t { left, center, right };
+
+// Approximate visible width: skips ANSI CSI sequences and counts one column
+// per UTF-8 code point. Wide/combining characters are not handled yet.
+inline std::size_t display_width(std::string_view text) {
+  std::size_t width = 0;
+
+  for (std::size_t i = 0; i < text.size();) {
+    const unsigned char ch = static_cast<unsigned char>(text[i]);
+
+    if (ch == 0x1BU && i + 1 < text.size() && text[i + 1] == '[') {
+      i += 2;
+      while (i < text.size() && !(text[i] >= '@' && text[i] <= '~'))
+        ++i;
+      if (i < text.size())
+        ++i;
+      continue;
+    }
+
+    if ((ch & 0xC0U) != 0x80U)
+      ++width;
+
+    ++i;
+  }
+
+  return width;
+}
+
+namespace detail {
+
+inline std::size_t detected_width() noexcept {
+  if (const char *columns = std::getenv("COLUMNS")) {
+    char *end = nullptr;
+    const unsigned long parsed = std::strtoul(columns, &end, 10);
+    if (end != columns && parsed >= 20)
+      return static_cast<std::size_t>(parsed);
+  }
+
+  winsize size{};
+  if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0 && size.ws_col >= 20)
+    return size.ws_col;
+
+  return 80;
+}
+
+// Number of bytes making up the first `width` code points.
+inline std::size_t bytes_for_width(std::string_view text,
+                                   std::size_t width) noexcept {
+  std::size_t count = 0;
+  std::size_t i = 0;
+
+  while (i < text.size() && count < width) {
+    ++i;
+    while (i < text.size() &&
+           (static_cast<unsigned char>(text[i]) & 0xC0U) == 0x80U)
+      ++i;
+    ++count;
+  }
+
+  return i;
+}
+
+inline std::vector<std::string> wrap_line(std::string_view line,
+                                          std::size_t width) {
+  if (width == 0)
+    width = 1;
+
+  std::vector<std::string> lines;
+  std::string current;
+  std::size_t pos = 0;
+
+  while (pos < line.size()) {
+    while (pos < line.size() && line[pos] == ' ')
+      ++pos;
+
+    if (pos >= line.size())
+      break;
+
+    std::size_t end = line.find(' ', pos);
+    if (end == std::string_view::npos)
+      end = line.size();
+
+    std::string_view word = line.substr(pos, end - pos);
+    std::size_t word_width = display_width(word);
+
+    if (current.empty()) {
+      while (word_width > width) {
+        const std::size_t bytes = bytes_for_width(word, width);
+        if (bytes == 0)
+          break;
+        lines.emplace_back(word.substr(0, bytes));
+        word.remove_prefix(bytes);
+        word_width = display_width(word);
+      }
+      current.assign(word);
+    } else if (display_width(current) + 1 + word_width <= width) {
+      current.push_back(' ');
+      current.append(word);
+    } else {
+      lines.push_back(std::move(current));
+      current.clear();
+
+      while (word_width > width) {
+        const std::size_t bytes = bytes_for_width(word, width);
+        if (bytes == 0)
+          break;
+        lines.emplace_back(word.substr(0, bytes));
+        word.remove_prefix(bytes);
+        word_width = display_width(word);
+      }
+      current.assign(word);
+    }
+
+    pos = end;
+  }
+
+  if (!current.empty() || lines.empty())
+    lines.push_back(std::move(current));
+
+  return lines;
+}
+
+inline std::vector<std::string> wrap_text(std::string_view text,
+                                          std::size_t width) {
+  std::vector<std::string> result;
+  std::size_t start = 0;
+
+  while (true) {
+    const std::size_t end = text.find('\n', start);
+    const std::string_view line =
+        end == std::string_view::npos ? text.substr(start)
+                                      : text.substr(start, end - start);
+
+    std::vector<std::string> wrapped = wrap_line(line, width);
+    result.insert(result.end(), std::make_move_iterator(wrapped.begin()),
+                  std::make_move_iterator(wrapped.end()));
+
+    if (end == std::string_view::npos)
+      break;
+
+    start = end + 1;
+  }
+
+  return result;
+}
+
+inline std::vector<std::string> split_output(std::string_view text) {
+  std::vector<std::string> lines;
+  if (text.empty())
+    return lines;
+
+  std::size_t start = 0;
+  while (start < text.size()) {
+    const std::size_t end = text.find('\n', start);
+    if (end == std::string_view::npos) {
+      lines.emplace_back(text.substr(start));
+      break;
+    }
+
+    lines.emplace_back(text.substr(start, end - start));
+    start = end + 1;
+  }
+
+  return lines;
+}
+
+inline std::size_t usable_width(std::size_t width) noexcept {
+  return width == 0 ? 1 : width;
+}
+
+} // namespace detail
+
+struct render_options {
+  std::size_t width{0};
+  const theme *palette{&themes::plain};
+};
+
+template <renderable Node>
+void draw(const Node &node, std::ostream &out = std::cout,
+          render_options opts = {}) {
+  const std::size_t width =
+      opts.width != 0 ? opts.width : detail::detected_width();
+  const theme &palette =
+      opts.palette != nullptr ? *opts.palette : themes::plain;
+
+  const context ctx{width, palette};
+  node.render(ctx, out);
+}
+
+template <renderable Node>
+std::string render_to_string(const Node &node, render_options opts = {}) {
+  std::ostringstream out;
+  draw(node, out, opts);
+  return out.str();
+}
+
+} // namespace petal::render

@@ -1,0 +1,47 @@
+name = "cherry";
+namespace = "cherry";
+description = "Code-generated cherry CLI";
+
+help {
+  layout = "auto";
+  show_defaults = true;
+}
+
+commands = [
+  {
+    name = "greet";
+    description = "Greet one or more people";
+    options = [
+      {
+        long = "shout";
+        short = "s";
+        description = "Uppercase the greeting";
+      },
+      {
+        long = "color";
+        short = "c";
+        description = "Greeting colour";
+        value_name = "COLOR";
+        default = "magenta";
+        takes_value = true;
+      },
+      {
+        long = "style";
+        description = "Style the output";
+        negatable = true;
+      },
+    ];
+    positionals = [
+      {
+        name = "name";
+        description = "Person to greet";
+        required = true;
+        variadic = true;
+      },
+    ];
+  },
+  {
+    name = "version";
+    description = "Print the version";
+  },
+];

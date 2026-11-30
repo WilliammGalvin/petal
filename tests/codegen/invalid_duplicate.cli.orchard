@@ -1,0 +1,12 @@
+name = "bad";
+namespace = "bad_cli";
+
+commands = [
+  {
+    name = "go";
+    options = [
+      { long = "value"; short = "v"; takes_value = true; },
+      { long = "value"; short = "w"; takes_value = true; },
+    ];
+  },
+];

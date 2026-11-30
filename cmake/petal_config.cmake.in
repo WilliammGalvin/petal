@@ -1,4 +1,6 @@
 @PACKAGE_INIT@
 
 include("${CMAKE_CURRENT_LIST_DIR}/petalTargets.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/PetalCodegen.cmake" OPTIONAL)
+
 check_required_components(petal)
