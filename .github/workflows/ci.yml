@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+jobs:
+  build-test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-gcc
+            os: ubuntu-latest
+            cxx: g++
+            werror: ON
+          - name: linux-clang
+            os: ubuntu-latest
+            cxx: clang++
+            werror: ON
+          - name: macos-appleclang
+            os: macos-latest
+            cxx: clang++
+            werror: OFF
+
+    env:
+      CXX: ${{ matrix.cxx }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: >
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=Release
+          -DPETAL_WARNINGS_AS_ERRORS=${{ matrix.werror }}
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Install
+        run: cmake --install build --config Release --prefix install
+
+      - name: Installed consumer
+        run: |
+          cmake -S tests/consumer -B consumer-build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$PWD/install"
+          cmake --build consumer-build --config Release --parallel
+          ./consumer-build/petal_consumer help
+
+  codegen:
+    name: linux-codegen
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      CXX: g++
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout dotorchard
+        run: >
+          git clone --depth 1 --branch v0.2.1
+          https://github.com/WilliammGalvin/dotorchard.git ../dotorchard
+
+      - name: Configure
+        run: >
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=Release
+          -DPETAL_BUILD_CODEGEN=ON
+          -DORCHARD_DOT_SOURCE_DIR="$GITHUB_WORKSPACE/../dotorchard"
+          -DPETAL_WARNINGS_AS_ERRORS=ON
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Install
+        run: cmake --install build --config Release --prefix install
+
+      - name: Installed codegen consumer
+        run: |
+          cmake -S tests/consumer-codegen -B consumer-build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$PWD/install"
+          cmake --build consumer-build --config Release --parallel
+          ./consumer-build/petal_codegen_consumer hello --name Ada

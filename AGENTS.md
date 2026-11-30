@@ -16,9 +16,14 @@ ctest --test-dir build --output-on-failure
 
 - Tests are assert-based CTest targets in `tests/` (`petal_tests`,
   `petal_render_tests`, and `petal_codegen_tests` when codegen is enabled;
-  `PETAL_BUILD_TESTS` is ON for top-level builds). There is no CI, linter, or
-  formatter config. Verification is a clean build plus `ctest` plus the demo
-  binaries; exercise `init` manually in a real TTY when touching the UI code.
+  `PETAL_BUILD_TESTS` is ON for top-level builds). Verification is a clean
+  build plus `ctest` plus the demo binaries; exercise `init` manually in a real
+  TTY when touching the UI code.
+- CI is `.github/workflows/ci.yml`: Ubuntu GCC/Clang with warnings-as-errors,
+  macOS AppleClang, and a Linux codegen job that clones dotorchard v0.2.1.
+  Both jobs install the project and build `tests/consumer` (plus
+  `tests/consumer-codegen` in the codegen job). There is no formatter or lint
+  config yet; Windows is not in the matrix because the library is POSIX-only.
 - `build/` and `.cache/` are local artifacts; never commit them.
 - Warnings are `-Wall -Wextra -Wpedantic -Wshadow -Wconversion`; build with
   `-DPETAL_WARNINGS_AS_ERRORS=ON` to enforce before handing off.
@@ -128,6 +133,9 @@ ctest --test-dir build --output-on-failure
   CLI and rendering usage. `examples/codegen/` shows a generated CLI.
 - `tools/petal_gen.cpp` — the `.orchard` CLI generator.
 - `cmake/PetalCodegen.cmake` — `petal_add_cli` CMake helper.
+- `tests/consumer/` and `tests/consumer-codegen/` — standalone installed-package
+  smoke tests used by CI.
+- `CHANGELOG.md` — release notes; the project is currently `0.2.0`.
 
 ## Gotchas
 

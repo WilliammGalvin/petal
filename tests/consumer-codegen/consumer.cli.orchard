@@ -1,0 +1,19 @@
+name = "consumer";
+namespace = "consumer";
+
+commands = [
+  {
+    name = "hello";
+    description = "Smoke-test generated code from an installed petal";
+    options = [
+      {
+        long = "name";
+        short = "n";
+        description = "Name";
+        value_name = "NAME";
+        default = "world";
+        takes_value = true;
+      },
+    ];
+  },
+];

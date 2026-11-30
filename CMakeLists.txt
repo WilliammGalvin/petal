@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.23)
 
 project(petal
-    VERSION 0.1.0
+    VERSION 0.2.0
     DESCRIPTION "Pretty CLI library for C++23"
     LANGUAGES CXX
 )
@@ -34,13 +34,15 @@ endif()
 add_subdirectory(src)
 
 if(PETAL_BUILD_CODEGEN)
-  if(DEFINED ORCHARD_DOT_SOURCE_DIR)
-    get_filename_component(ORCHARD_DOT_SOURCE_DIR
-      "${ORCHARD_DOT_SOURCE_DIR}" ABSOLUTE)
-    add_subdirectory("${ORCHARD_DOT_SOURCE_DIR}"
-      "${CMAKE_BINARY_DIR}/_orchard_dot")
-  else()
-    find_package(orchard-dot CONFIG REQUIRED)
+  if(NOT TARGET orchard::dot)
+    if(DEFINED ORCHARD_DOT_SOURCE_DIR)
+      get_filename_component(ORCHARD_DOT_SOURCE_DIR
+        "${ORCHARD_DOT_SOURCE_DIR}" ABSOLUTE)
+      add_subdirectory("${ORCHARD_DOT_SOURCE_DIR}"
+        "${CMAKE_BINARY_DIR}/_orchard_dot")
+    else()
+      find_package(orchard-dot CONFIG REQUIRED)
+    endif()
   endif()
 
   add_subdirectory(tools)
@@ -81,7 +83,7 @@ if(PETAL_INSTALL)
   write_basic_package_version_file(
         "${CMAKE_CURRENT_BINARY_DIR}/petal-config-version.cmake"
         VERSION ${PROJECT_VERSION}
-        COMPATIBILITY SameMajorVersion
+        COMPATIBILITY SameMinorVersion
     )
 
   install(FILES

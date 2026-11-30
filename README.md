@@ -1,5 +1,7 @@
 # petal
 
+[![CI](https://github.com/WilliammGalvin/petal/actions/workflows/ci.yml/badge.svg)](https://github.com/WilliammGalvin/petal/actions/workflows/ci.yml)
+
 Pretty CLI library for C++23.
 
 ## Features
