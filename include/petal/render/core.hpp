@@ -45,6 +45,31 @@ inline constexpr theme dark{
     .muted = style{.fg = color::black, .bright_fg = true},
 };
 
+// Dark text on light backgrounds: readable without bright colors.
+inline constexpr theme light{
+    .border = style{.fg = color::black},
+    .heading = style{.fg = color::blue, .tm = text_modifier::bold},
+    .option = style{.fg = color::magenta},
+    .description = style{},
+    .muted = style{.fg = color::black, .bright_fg = true},
+};
+
+// Maximum contrast: bright/bold on every role. Useful for demos,
+// low-vision users, and washed-out presentation displays.
+inline constexpr theme high_contrast{
+    .border = style{.fg = color::white,
+                    .bright_fg = true,
+                    .tm = text_modifier::bold},
+    .heading = style{.fg = color::yellow,
+                     .bright_fg = true,
+                     .tm = text_modifier::bold},
+    .option = style{.fg = color::cyan,
+                    .bright_fg = true,
+                    .tm = text_modifier::bold},
+    .description = style{.fg = color::white, .bright_fg = true},
+    .muted = style{.fg = color::white},
+};
+
 } // namespace themes
 
 struct context {
@@ -241,6 +266,38 @@ inline std::vector<std::string> split_output(std::string_view text) {
 
 inline std::size_t usable_width(std::size_t width) noexcept {
   return width == 0 ? 1 : width;
+}
+
+// Repeats `unit` until `width` display columns are covered, trimming any
+// partial trailing unit. Used by box/rule/table for borders and fills.
+inline std::string fill_with(std::string_view unit, std::size_t width) {
+  if (unit.empty())
+    unit = " ";
+  if (width == 0)
+    return {};
+
+  std::string out;
+  std::size_t seen = 0;
+  while (seen < width) {
+    out += unit;
+    seen += display_width(unit);
+  }
+
+  out.resize(bytes_for_width(out, width));
+  return out;
+}
+
+// Writes `chunk` wrapped in `st` when the stream supports color, otherwise
+// writes it plain. Lets bordered nodes (box, rule, table) tint only their
+// decoration characters while leaving content styling to the child node.
+inline void write_with_style(std::ostream &out, const style &st,
+                             std::string_view chunk) {
+  if (!st.plain() && petal::detail::colors_enabled_for(out)) {
+    petal::detail::write_style(out, st);
+    out << chunk << ansi::reset;
+  } else {
+    out << chunk;
+  }
 }
 
 } // namespace detail
