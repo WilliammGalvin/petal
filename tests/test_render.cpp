@@ -41,6 +41,22 @@ static_assert(!r::renderable<int>);
 static_assert(r::renderable_pack<r::text_node, divider>);
 static_assert(r::themes::dark.heading.tm == text_modifier::bold);
 static_assert(r::themes::plain.border.fg == color::default_fg);
+static_assert(r::renderable<r::rule_node>);
+static_assert(r::renderable<r::table_node>);
+static_assert(r::renderable<r::banner_node>);
+static_assert(r::renderable<r::boxed_node<r::text_node>>);
+static_assert(r::themes::light.heading.tm == text_modifier::bold);
+static_assert(r::themes::light.border.fg == color::black);
+static_assert(r::themes::high_contrast.heading.tm == text_modifier::bold);
+static_assert(r::themes::high_contrast.description.bright_fg);
+// Themes are constexpr-customizable: any role can be overridden.
+static constexpr r::theme custom_theme{
+    r::themes::plain.border,
+    style{.fg = color::red, .tm = text_modifier::underline},
+    r::themes::plain.option,
+    r::themes::plain.description,
+    r::themes::plain.muted};
+static_assert(custom_theme.heading.fg == color::red);
 
 void test_display_width() {
   CHECK(r::display_width("abc") == 3);
@@ -136,6 +152,186 @@ void test_draw() {
   CHECK(out.str() == "ab\nc\n");
 }
 
+void test_box() {
+  const r::context ctx{10, r::themes::plain};
+
+  auto ascii = r::box<r::border_style::ascii>(r::text("hi"));
+  CHECK(ascii.measure(ctx) == r::size{6, 3});
+  CHECK(render(ascii, 10) == "+----+\n| hi |\n+----+\n");
+
+  CHECK(render(r::box(r::text("hi")), 10) ==
+        "┌────┐\n│ hi │\n└────┘\n");
+  CHECK(render(r::box<r::border_style::rounded>(r::text("hi")), 10) ==
+        "╭────╮\n│ hi │\n╰────╯\n");
+  CHECK(render(r::box<r::border_style::double_line>(r::text("hi")), 10) ==
+        "╔════╗\n║ hi ║\n╚════╝\n");
+
+  // A title widens the box to fit the " title " tag.
+  r::box_options titled;
+  titled.borders = r::border_style::single;
+  titled.pad = r::padding{.left = 1, .right = 1, .top = 0, .bottom = 0};
+  titled.title = "AB";
+  titled.title_align = r::alignment::left;
+  titled.accent = style{};
+  CHECK(render(r::box(r::text("hi"), titled), 20) ==
+        "┌─ AB ─┐\n│ hi   │\n└──────┘\n");
+
+  // Padding adds blank bordered rows and wider content rows.
+  r::box_options padded;
+  padded.borders = r::border_style::ascii;
+  padded.pad = r::padding{.left = 2, .right = 2, .top = 1, .bottom = 1};
+  padded.title = "";
+  padded.title_align = r::alignment::left;
+  padded.accent = style{};
+  auto padded_box = r::box(r::text("x"), padded);
+  CHECK(padded_box.measure(ctx) == r::size{7, 5});
+  CHECK(render(padded_box, 12) ==
+        "+-----+\n|     |\n|  x  |\n|     |\n+-----+\n");
+
+  // Content wraps to the available width; the box never exceeds it.
+  auto wrapped = r::box(r::text("hello world"));
+  CHECK(wrapped.measure(ctx) == r::size{9, 4});
+  CHECK(render(wrapped, 10) ==
+        "┌───────┐\n│ hello │\n│ world │\n└───────┘\n");
+}
+
+void test_rule() {
+  const r::context ctx{6, r::themes::plain};
+
+  CHECK(r::rule().measure(ctx) == r::size{6, 1});
+  CHECK(render(r::rule(), 6) == "──────\n");
+  CHECK(render(r::rule("-"), 6) == "------\n");
+  CHECK(render(r::hr(), 6) == "──────\n");
+
+  r::rule_options labeled;
+  labeled.fill = "─";
+  labeled.label = "hi";
+  labeled.label_align = r::alignment::center;
+  labeled.accent = style{};
+  labeled.width = 0;
+  CHECK(r::rule(labeled).measure(r::context{10, r::themes::plain}) ==
+        r::size{10, 1});
+  CHECK(render(r::rule(labeled), 10) == "─── hi ───\n");
+
+  r::rule_options left_labeled = labeled;
+  left_labeled.label_align = r::alignment::left;
+  CHECK(render(r::rule(left_labeled), 10) == " hi ──────\n");
+
+  r::rule_options right_labeled = labeled;
+  right_labeled.label_align = r::alignment::right;
+  CHECK(render(r::rule(right_labeled), 10) == "────── hi \n");
+
+  r::rule_options fixed = labeled;
+  fixed.label = "";
+  fixed.width = 4;
+  CHECK(render(r::rule(fixed), 10) == "────\n");
+}
+
+void test_table() {
+  const r::context ctx{20, r::themes::plain};
+
+  r::table_options headed;
+  headed.header = true;
+  headed.borders = true;
+  headed.header_style = style{.tm = text_modifier::bold};
+  headed.accent = style{};
+  headed.cell_pad = 1;
+  auto grid = r::table({{"name", "age"}, {"ada", "36"}}, headed);
+  CHECK(grid.measure(ctx) == r::size{14, 5});
+  CHECK(render(grid, 20) == "┌──────┬─────┐\n"
+                            "│ name │ age │\n"
+                            "├──────┼─────┤\n"
+                            "│ ada  │ 36  │\n"
+                            "└──────┴─────┘\n");
+
+  // Header styling is a no-op without color support, so the grid matches.
+  auto plain_grid = r::table({{"name", "age"}, {"ada", "36"}});
+  CHECK(render(plain_grid, 20) == render(grid, 20));
+
+  // Per-column alignment.
+  std::vector<r::column_options> cols{{r::alignment::right, 0},
+                                      {r::alignment::left, 0}};
+  r::table_options aligned_opts;
+  aligned_opts.header = false;
+  aligned_opts.borders = true;
+  aligned_opts.header_style = style{.tm = text_modifier::bold};
+  aligned_opts.accent = style{};
+  aligned_opts.cell_pad = 1;
+  auto aligned = r::table({{"aa", "b"}, {"c", "dd"}}, cols, aligned_opts);
+  CHECK(render(aligned, 20) == "┌────┬────┐\n"
+                               "│ aa │ b  │\n"
+                               "├────┼────┤\n"
+                               "│  c │ dd │\n"
+                               "└────┴────┘\n");
+
+  // Without borders, columns are separated by two spaces.
+  r::table_options borderless;
+  borderless.header = false;
+  borderless.borders = false;
+  borderless.header_style = style{.tm = text_modifier::bold};
+  borderless.accent = style{};
+  borderless.cell_pad = 1;
+  auto flat = r::table({{"a", "b"}, {"c", "d"}}, borderless);
+  CHECK(flat.measure(ctx) == r::size{4, 2});
+  CHECK(render(flat, 20) == "a  b\nc  d\n");
+
+  // Wide cells wrap so the table fits the width.
+  auto narrow = r::table({{"hello world"}});
+  const r::size narrow_size = narrow.measure(r::context{8, r::themes::plain});
+  CHECK(narrow_size.width <= 8);
+  CHECK(render(narrow, 8) == "┌──────┐\n"
+                             "│ hell │\n"
+                             "│ o    │\n"
+                             "│ worl │\n"
+                             "│ d    │\n"
+                             "└──────┘\n");
+
+  // Ragged rows pad missing cells; an empty table renders nothing.
+  auto ragged = r::table({{"a", "b", "c"}, {"x"}});
+  CHECK(ragged.measure(ctx) == r::size{13, 5});
+  auto empty = r::table({});
+  CHECK(empty.measure(ctx) == r::size{0, 0});
+  CHECK(render(empty, 20).empty());
+}
+
+void test_banner() {
+  const r::context ctx{20, r::themes::plain};
+
+  CHECK(r::banner("I").measure(ctx) == r::size{5, 5});
+  CHECK(render(r::banner("I"), 20) ==
+        "#####\n  #\n  #\n  #\n#####\n");
+
+  // Lowercase maps to the same glyphs; unknown chars render blank.
+  CHECK(render(r::banner("i"), 20) == render(r::banner("I"), 20));
+  CHECK(r::banner("@").measure(ctx) == r::size{0, 5});
+  CHECK(render(r::banner("@"), 20) == "\n\n\n\n\n");
+
+  // Empty input renders nothing.
+  CHECK(r::banner("").measure(ctx) == r::size{0, 0});
+  CHECK(render(r::banner(""), 20).empty());
+
+  // Words wrap at the context width: two 5-wide words need 5+3+5 columns.
+  auto wrapped = r::banner("A B");
+  CHECK(wrapped.measure(r::context{13, r::themes::plain}) ==
+        r::size{13, 5});
+  const r::size split = wrapped.measure(r::context{11, r::themes::plain});
+  CHECK(split == r::size{5, 10});
+  CHECK(render(wrapped, 11) == " ###\n"
+                              "#   #\n"
+                              "#####\n"
+                              "#   #\n"
+                              "#   #\n"
+                              "####\n"
+                              "#   #\n"
+                              "####\n"
+                              "#   #\n"
+                              "####\n");
+
+  // Explicit newlines force line breaks.
+  auto lines = r::banner("H\nI");
+  CHECK(lines.measure(ctx) == r::size{5, 10});
+}
+
 } // namespace
 
 int main() {
@@ -148,6 +344,10 @@ int main() {
   test_repeat();
   test_custom_node();
   test_draw();
+  test_box();
+  test_rule();
+  test_table();
+  test_banner();
 
   if (failures != 0) {
     std::cerr << failures << " check(s) failed\n";

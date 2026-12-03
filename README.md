@@ -65,10 +65,77 @@ Not yet implemented: command aliases and nested subcommands like
 
 ### Rendering
 
-`petal/render.hpp` provides a small concept-based layout engine: `text`,
-`vertical`/`horizontal`, `align`, `pad`, `repeat`, themes, and
-`draw`/`render_to_string`. Custom nodes only need to satisfy the `renderable`
-concept. Boxes, rules, ASCII-art banners, and tables are next.
+`petal/render.hpp` provides a small concept-based layout engine. A node
+satisfies `renderable` when it provides `measure(const context&)` and
+`render(const context&, std::ostream&)`; entry points are
+`draw(node, out, {.width, .palette})` and `render_to_string(node, opts)`.
+Custom nodes only need to satisfy the `renderable` concept. All nodes
+respect `context.width` (wrapping or shrinking to fit) and `context.palette`.
+
+Four formatting option groups are available out of the box:
+
+**(a) Help layouts** — option lists render `vertical`, `horizontal`, or
+`auto_` (horizontal when wide, vertical fallback when narrow) via
+`help_style` in the CLI config; width resolves as `max_width` -> `COLUMNS`
+-> `ioctl(TIOCGWINSZ)` -> 80:
+
+```cpp
+struct my_cli {
+  static constexpr std::string_view name = "demo";
+  static constexpr help_style help{.layout = help_layout::horizontal,
+                                   .max_width = 100};
+  // ...
+};
+```
+
+**(b) Themes** — `themes::plain`, `themes::dark`, plus `themes::light` and
+`themes::high_contrast`. Themes are `constexpr` structs, so custom palettes
+are a one-liner:
+
+```cpp
+inline constexpr petal::render::theme brand{
+    petal::render::themes::dark.border,
+    petal::style{.fg = petal::color::magenta,
+                 .tm = petal::text_modifier::bold},
+    petal::render::themes::dark.option,
+    petal::render::themes::dark.description,
+    petal::render::themes::dark.muted};
+
+petal::render::draw(node, std::cout, {.width = 60, .palette = &brand});
+```
+
+**(c) Text styles** — `fg`/`bg` (with `bright`), `with_text` modifiers, and
+`with_style` combine `color` + `text_modifier` on any value:
+
+```cpp
+std::cout << fg("normal", color::red) << ' '
+          << fg("bright", color::red, true) << ' '
+          << with_text("bold+underline",
+                       text_modifier::bold | text_modifier::underline)
+          << '\n';
+```
+
+Styling is auto-disabled when output is not a TTY or `NO_COLOR` is set.
+
+**(d) Layout nodes** — `text`, `vertical`/`horizontal` (`vstack`/`hstack`),
+`align<alignment>`, `pad`, `repeat`, plus:
+
+```cpp
+namespace r = petal::render;
+// Bordered container: single/double_line/rounded/ascii + title + padding.
+r::draw(r::box<r::border_style::rounded>(r::text("hello"), {.title = "hi"}),
+        std::cout, {.width = 20});
+// Horizontal rule, optional label: "─── hi ───".
+r::draw(r::rule({.label = "hi"}), std::cout, {.width = 10});
+// Grid table with per-column alignment, header style, borders toggle.
+r::draw(r::table({{"name", "age"}, {"ada", "36"}}, {.header = true}),
+        std::cout, {.width = 20});
+// Block-letter banner from the built-in 5x5 font (no data files).
+r::draw(r::banner("PETAL"), std::cout, {.width = 40});
+```
+
+See `examples/render_demo.cpp` (every node across all four themes) and
+`examples/format_demo.cpp` (all four option groups in one program).
 
 ### Generating a CLI from `.orchard`
 
