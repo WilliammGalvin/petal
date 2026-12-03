@@ -138,7 +138,7 @@ int cmd_init(const command_context &) {
   return 0;
 }
 
-constexpr std::array<option, 3> greet_options{{
+static constexpr std::array<option, 3> greet_options{{
     {.long_name = "shout",
      .short_name = 's',
      .description = "Uppercase the greeting",
@@ -155,14 +155,14 @@ constexpr std::array<option, 3> greet_options{{
      .flags = option_flag::negatable},
 }};
 
-constexpr std::array<positional, 1> greet_positionals{{
+static constexpr std::array<positional, 1> greet_positionals{{
     {.name = "name",
      .description = "Person to greet",
      .required = true,
      .variadic = true},
 }};
 
-constexpr std::array<option, 2> echo_options{{
+static constexpr std::array<option, 2> echo_options{{
     {.long_name = "number",
      .short_name = 'n',
      .description = "Number the arguments",
@@ -173,7 +173,7 @@ constexpr std::array<option, 2> echo_options{{
      .flags = option_flag::none},
 }};
 
-constexpr std::array<positional, 1> echo_positionals{{
+static constexpr std::array<positional, 1> echo_positionals{{
     {.name = "arg",
      .description = "Text to print",
      .variadic = true},

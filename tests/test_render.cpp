@@ -41,6 +41,11 @@ static_assert(!r::renderable<int>);
 static_assert(r::renderable_pack<r::text_node, divider>);
 static_assert(r::themes::dark.heading.tm == text_modifier::bold);
 static_assert(r::themes::plain.border.fg == color::default_fg);
+static_assert(r::themes::dark.option.fg == color::yellow);
+static_assert(r::spacing{2}.value == 2);
+static_assert(r::padding{.left = 1, .right = 1}.left == 1);
+// align<A> is compile-time: alignment is a template parameter, so a
+// mismatched policy fails to compile rather than misrendering at runtime.
 
 void test_display_width() {
   CHECK(r::display_width("abc") == 3);

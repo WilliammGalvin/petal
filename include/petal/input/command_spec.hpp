@@ -1,9 +1,29 @@
 #pragma once
 
+// Compile-time customization surface for CLI specs.
+//
+// Everything in this header is a literal type: option, positional,
+// help_style, and command are aggregate, constexpr-constructible structs.
+// A CLI config is a user-defined struct with `name`, an optional
+// `static constexpr help_style help`, and a `commands` array; petal
+// validates it with static_assert diagnostics (see <petal/petal.hpp>).
+//
+// Static-storage requirement: command::options and command::positionals are
+// std::span views into option/positional arrays. Those arrays MUST have
+// static storage duration (`static constexpr` at namespace/class scope, or
+// `static constexpr` inside a function). A plain local `constexpr` array has
+// automatic storage duration: the span pointing into it is not a constant
+// expression and cannot initialize a constexpr command table, so compilation
+// fails, and even if it compiled the view would dangle on return. At
+// namespace scope `constexpr` already implies static storage duration, but
+// spelling `static constexpr` explicitly documents the requirement and keeps
+// the pattern correct when the table moves inside a function.
+
 #include <cstddef>
 #include <cstdint>
 #include <span>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
 namespace petal {
@@ -80,5 +100,58 @@ struct command {
   std::string_view epilog{};
   handler_fn handler{nullptr};
 };
+
+// --- Compile-time checks: all spec types are literal and constexpr-built. ---
+static_assert(std::is_trivially_copyable_v<option>);
+static_assert(std::is_trivially_copyable_v<positional>);
+static_assert(std::is_trivially_copyable_v<help_style>);
+static_assert(std::is_trivially_copyable_v<command>);
+
+namespace constexpr_checks {
+inline constexpr option sample_option{
+    .long_name = "jobs",
+    .short_name = 'j',
+    .description = "Parallel jobs",
+    .value_name = "N",
+    .default_value = "4",
+    .flags = option_flag::takes_value,
+};
+static_assert(sample_option.long_name == "jobs");
+static_assert(sample_option.short_name == 'j');
+static_assert(has_flag(sample_option.flags, option_flag::takes_value));
+
+inline constexpr positional sample_positional{
+    .name = "input",
+    .description = "Input file",
+    .required = true,
+};
+static_assert(sample_positional.name == "input");
+static_assert(sample_positional.required);
+static_assert(!sample_positional.variadic);
+
+inline constexpr help_style sample_help{.layout = help_layout::vertical,
+                                        .max_width = 100,
+                                        .indent = 2,
+                                        .column_gap = 2,
+                                        .show_defaults = true};
+static_assert(sample_help.layout == help_layout::vertical);
+static_assert(sample_help.max_width == 100);
+static_assert(sample_help.show_defaults);
+
+// Negative examples (must NOT compile; kept as comments, not WILL_FAIL):
+//   constexpr option bad_required{.long_name = "level",
+//                                 .flags = option_flag::required};
+//     -> rejected: `required` implies `takes_value`.
+//   constexpr option bad_counted{.long_name = "v",
+//                                .flags = option_flag::counted |
+//                                         option_flag::takes_value};
+//     -> rejected: `counted` and value-taking are exclusive.
+//   constexpr option bad_negatable{.long_name = "color",
+//                                  .flags = option_flag::negatable |
+//                                           option_flag::takes_value};
+//     -> rejected: negatable flags cannot take values or repeat.
+//   constexpr option bad_reserved{.long_name = "help"};
+//     -> rejected: 'help', 'version', and '-h' are reserved.
+} // namespace constexpr_checks
 
 } // namespace petal

@@ -1,5 +1,31 @@
 #pragma once
 
+// Compile-time customization: petal CLI configs are constexpr.
+//
+// A CLI config is a user-defined struct with:
+//   static constexpr std::string_view name = "...";
+//   static constexpr help_style help{...};          // optional
+//   static constexpr std::array<command, N> commands{{...}};
+// Everything user-facing is constexpr-configurable with static_assert
+// diagnostics: command/option/positional names, uniqueness, reserved words
+// ('help', 'version', '-h'), required=>takes_value, counted exclusivity,
+// negatable restrictions, positional ordering (required-before-optional,
+// variadic last), and handler presence. See command_spec.hpp for the spec
+// types and the static-storage requirement for option/positional arrays.
+//
+// Runtime boundary: argv parsing stays runtime, as it must. The constexpr
+// surface is the config table itself: command_count(), commands(), find(),
+// and the sorted command table are constexpr; run()/dispatch()/print_help()/
+// print_command_help() perform I/O and argument parsing at runtime.
+//
+// Static storage: command::options/positionals are spans into option/
+// positional arrays. Declare those arrays `static constexpr` at
+// namespace/class scope (or `static constexpr` inside a function) so the
+// span is a constant expression. A plain local `constexpr` array has automatic
+// storage duration and cannot back a constexpr span: compilation fails, and
+// the view would dangle. At namespace scope `constexpr` already implies static
+// storage, but spelling `static constexpr` documents the requirement.
+
 #include <algorithm>
 #include <array>
 #include <concepts>
@@ -169,7 +195,7 @@ template <cli_config C> consteval bool names_unique() {
 
 template <cli_config C> consteval bool no_reserved_names() {
   for (const command &cmd : C::commands) {
-    if (cmd.name == reserved_help)
+    if (cmd.name == reserved_help || cmd.name == reserved_version)
       return false;
   }
 
@@ -239,11 +265,13 @@ public:
 
   static constexpr const auto &commands() noexcept { return Config::commands; }
 
+  // constexpr: sorted-table lookup over the compile-time config.
   static constexpr const command *find(std::string_view name) noexcept {
     const auto it = std::ranges::lower_bound(_table, name, {}, &command::name);
     return it != _table.end() && it->name == name ? &*it : nullptr;
   }
 
+  // Runtime boundary: argv parsing and I/O stay runtime, as they must.
   [[nodiscard]] static int run(int argc, const char *const *argv,
                                std::ostream &out = std::cout,
                                std::ostream &err = std::cerr) {
@@ -324,6 +352,17 @@ private:
   }
 
   static constexpr auto _table = detail::make_command_table<Config>();
+
+  // Config-level constexpr smoke checks (also exercised in tests).
+  static_assert(detail::help_style_of<empty_cli_config>().layout ==
+                help_layout::auto_);
+  // Negative examples (must NOT compile; kept as comments, not WILL_FAIL):
+  //   struct bad_reserved { static constexpr std::string_view name = "app";
+  //     static constexpr std::array<command, 1> commands{{
+  //       {.name = "version", .handler = &some_handler}}}; };
+  //   cli<bad_reserved>{};  -> rejected: command names must not be reserved.
+  //   struct bad_dup { ... two commands named "go" ... };
+  //   cli<bad_dup>{};       -> rejected: command names must be unique.
 
   static constexpr std::string_view _program_name() noexcept {
     return Config::name.empty() ? std::string_view{"app"} : Config::name;

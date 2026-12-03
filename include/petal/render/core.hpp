@@ -17,6 +17,18 @@
 #include <utility>
 #include <vector>
 
+// Compile-time customization surface for the render layer.
+//
+// Structure and policies are compile-time: align<alignment::center>, the
+// vstack/hstack types, and node composition are template parameters, so a
+// mismatched layout fails to compile. Strings, widths, and themes are runtime
+// data: text contents, context::width, and the active palette flow through
+// measure()/render() at runtime. repeat() factories must be deterministic and
+// const-callable because both measure() and render() invoke them.
+// `theme`, `spacing`, and `padding` are literal, constexpr-constructible
+// values; `display_width`, wrap helpers, draw(), and render_to_string() are
+// runtime (they allocate and/or touch the terminal).
+
 namespace petal::render {
 
 struct size {
@@ -46,6 +58,7 @@ inline constexpr theme dark{
 };
 
 } // namespace themes
+
 
 struct context {
   std::size_t width;
@@ -268,5 +281,14 @@ std::string render_to_string(const Node &node, render_options opts = {}) {
   draw(node, out, opts);
   return out.str();
 }
+
+// --- Compile-time checks: theme/spacing/padding are constexpr values. ---
+static_assert(themes::plain.border.fg == color::default_fg);
+static_assert(themes::plain.heading.tm == text_modifier::none);
+static_assert(themes::dark.heading.fg == color::cyan);
+static_assert(themes::dark.heading.tm == text_modifier::bold);
+static_assert(themes::dark.option.fg == color::yellow);
+static_assert(spacing{1}.value == 1);
+static_assert(padding{.left = 1}.left == 1);
 
 } // namespace petal::render

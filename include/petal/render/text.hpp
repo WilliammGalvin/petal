@@ -1,5 +1,8 @@
 #pragma once
 
+// text contents and style are runtime data; style itself is a constexpr-constructible value (see <petal/output/print.hpp>).
+
+
 #include <algorithm>
 #include <cstddef>
 #include <ostream>

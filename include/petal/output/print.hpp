@@ -1,10 +1,20 @@
 #pragma once
 
+// Compile-time customization surface for text styles.
+//
+// `style` is a literal, constexpr-constructible struct: pick fg/bg colors,
+// bright flags, and text modifiers entirely at compile time with fg()/bg()/
+// with_text()/with_style(). `to_string(color)` is constexpr; everything that
+// touches the terminal or allocates (to_string(text_modifier), write_style,
+// operator<<, print/println, colors_enabled_for) is runtime. Styling is
+// auto-disabled at runtime when output is not a TTY or NO_COLOR is set.
+
 #include <cstdlib>
 #include <iostream>
 #include <ostream>
 #include <petal/output/text.hpp>
 #include <string_view>
+#include <type_traits>
 #include <unistd.h>
 
 namespace petal {
@@ -134,5 +144,21 @@ inline void println(std::string_view message, color c = color::default_fg,
   print(message, c, cm, tm);
   std::cout << '\n';
 }
+
+// --- Compile-time checks: style is literal and constexpr-built. ---
+static_assert(style{}.plain());
+static_assert(!style{.fg = color::red}.plain());
+namespace constexpr_checks {
+inline constexpr style k_heading{.fg = color::cyan,
+                                 .tm = text_modifier::bold};
+static_assert(k_heading.fg == color::cyan);
+static_assert(has_flag(k_heading.tm, text_modifier::bold));
+static_assert(!k_heading.bright_fg);
+static_assert(!k_heading.bright_bg);
+static_assert(fg("x", color::red).st.fg == color::red);
+static_assert(fg("x", color::red, true).st.bright_fg);
+static_assert(with_text("x", text_modifier::bold).st.tm ==
+              text_modifier::bold);
+} // namespace constexpr_checks
 
 } // namespace petal

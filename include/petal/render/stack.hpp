@@ -1,5 +1,8 @@
 #pragma once
 
+// Stack structure (vstack/hstack, child types) is compile-time; gap spacing is a constexpr-constructible runtime value: vertical(spacing{1}, ...) / horizontal(spacing{2}, ...).
+
+
 #include <algorithm>
 #include <cstddef>
 #include <ostream>
