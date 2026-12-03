@@ -4,6 +4,39 @@
 
 Pretty CLI library for C++23.
 
+> petal 1.0.0 is the first stable release (2026-12-03). The public API
+> (`cli<Config>` specs, `command_context`, help layouts, the render core,
+> and `petal-gen` codegen) is stable within major version 1.x.
+
+## Requirements
+
+- CMake 3.23+
+- A C++23 compiler (GCC 13+, Clang 17+, or AppleClang 16+)
+- A POSIX platform (Linux, macOS). Windows is not supported.
+
+The core library has no dependencies beyond the C++ standard library and
+POSIX (`<unistd.h>`, `<termios.h>`). Code generation via `petal-gen`
+optionally requires [dotorchard](https://github.com/WilliammGalvin/dotorchard).
+
+## Install
+
+From a release tarball or checkout:
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+cmake --install build --prefix /usr/local
+```
+
+Then consume the installed package:
+
+```cmake
+find_package(petal CONFIG REQUIRED)
+target_link_libraries(my_app PRIVATE petal::petal)
+```
+
+SPDX: `MIT`. See [LICENSE](LICENSE).
+
 ## Features
 
 ### CLI input

@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.0.0 - 2026-12-03
+
+First stable release.
+
+### Added
+
+- Spec-driven CLI: `option`/`positional` specs, `command_context` with
+  `flag`/`count`/`value`/`values`/`value_as<T>`/`positionals`/`raw`,
+  schema-aware parsing (`--k v`, `--k=v`, `-o v`, `-ov`, `-o=v`, combined
+  short flags, counted `-vvv`, repeatable values, `--no-*`, `--`, lone `-`),
+  and compile-time validation.
+- Help layouts: `vertical`, `horizontal`, and `auto` via
+  `Config::help.layout`, with width resolution from `max_width`, `COLUMNS`,
+  `ioctl(TIOCGWINSZ)`, falling back to 80.
+- Render core (`petal/render.hpp`): concept-based layout engine with `text`,
+  `vertical`/`horizontal` (`vstack`/`hstack`), `align`, `pad`,
+  `repeat(count, make)`, themes, and `draw` / `render_to_string`.
+- `petal-gen` code generator: builds C++ CLI headers from `.orchard` specs,
+  with `petal_add_cli` CMake helper and installed codegen support.
+- Installed CMake package (`find_package(petal CONFIG REQUIRED)`),
+  `SameMajorVersion` (1.x) compatibility, `SOVERSION` set to the major
+  version, and installed `LICENSE` + `README` docs.
+- Zero core dependencies: only the C++ standard library and POSIX.
+
 ## 0.2.0 - 2026-11-30
 
 ### Added

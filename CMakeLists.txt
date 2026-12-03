@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.23)
 
 project(petal
-    VERSION 0.2.0
+    VERSION 1.0.0
     DESCRIPTION "Pretty CLI library for C++23"
     LANGUAGES CXX
 )
@@ -83,7 +83,7 @@ if(PETAL_INSTALL)
   write_basic_package_version_file(
         "${CMAKE_CURRENT_BINARY_DIR}/petal-config-version.cmake"
         VERSION ${PROJECT_VERSION}
-        COMPATIBILITY SameMinorVersion
+        COMPATIBILITY SameMajorVersion
     )
 
   install(FILES
@@ -91,5 +91,11 @@ if(PETAL_INSTALL)
         "${CMAKE_CURRENT_BINARY_DIR}/petal-config-version.cmake"
         "${CMAKE_CURRENT_SOURCE_DIR}/cmake/PetalCodegen.cmake"
         DESTINATION "${PETAL_INSTALL_CMAKEDIR}"
+    )
+
+  install(FILES
+        "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
+        "${CMAKE_CURRENT_SOURCE_DIR}/README.md"
+        DESTINATION "${CMAKE_INSTALL_DOCDIR}"
     )
 endif()
