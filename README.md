@@ -322,6 +322,16 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
+### Dependencies
+
+Core (`petal::petal` with `PETAL_BUILD_CODEGEN=OFF`, the default) needs only
+the C++ standard library and POSIX (`<unistd.h>`, `<termios.h>`). No package
+fetches, no network access, no third-party includes.
+
+Code generation (`-DPETAL_BUILD_CODEGEN=ON`, for `petal-gen` +
+`petal_add_cli`) additionally requires
+[dotorchard](https://github.com/WilliammGalvin/dotorchard) v0.2.1:
+
 For code generation, also point at dotorchard:
 
 ```sh
