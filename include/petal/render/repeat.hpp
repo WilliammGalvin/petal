@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+// repeat(count, factory): count is a runtime value, factory must be deterministic and const-callable (measure() and render() both invoke it per index).
+
+
 #include <algorithm>
 #include <cstddef>
 #include <ostream>

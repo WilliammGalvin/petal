@@ -1,6 +1,18 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+// Compile-time vs runtime in help rendering.
+//
+// Compile-time: `help_style` (layout, max_width, indent, column_gap,
+// show_defaults) lives in the CLI config and is selected with
+// `static constexpr help_style help{...}`; `command::usage` and
+// `command::epilog` override generated text per command. Invalid specs are
+// rejected at compile time (see <petal/petal.hpp>).
+// Runtime: rendering itself (ostream output, wrapping, column choice) runs at
+// runtime. Width resolves as max_width -> COLUMNS -> ioctl(TIOCGWINSZ) -> 80;
+// pass an explicit width to render_help/render_command_help for deterministic
+// tests. Allowed runtime inputs are COLUMNS, NO_COLOR/TTY detection, and argv.
+
 #include <algorithm>
 #include <cstddef>
 #include <cstdlib>

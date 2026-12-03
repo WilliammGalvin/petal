@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+// align<A> is compile-time (alignment is a template parameter); padding values are constexpr-constructible runtime data passed to pad().
+
+
 #include <algorithm>
 #include <cstddef>
 #include <ostream>

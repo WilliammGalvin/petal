@@ -10,6 +10,7 @@
 #include <petal/output/print.hpp>
 #include <petal/output/text.hpp>
 #include <petal/petal.hpp>
+#include <petal/render.hpp>
 #include <petal/ui/multi_input.hpp>
 #include <sstream>
 #include <string>
@@ -549,6 +550,77 @@ void test_general_help() {
   CHECK(out.str().find("help") != std::string::npos);
 }
 
+// --- Compile-time customization: spec/style/theme/layout are constexpr.
+static_assert(petal::option{.long_name = "jobs"}.long_name == "jobs");
+static_assert(petal::positional{.name = "in", .required = true}.required);
+static_assert(petal::help_style{.layout = petal::help_layout::vertical}.layout ==
+              petal::help_layout::vertical);
+static_assert(petal::style{.fg = petal::color::red}.fg == petal::color::red);
+static_assert(petal::render::themes::plain.border.fg ==
+              petal::color::default_fg);
+static_assert(petal::render::themes::dark.heading.tm ==
+              petal::text_modifier::bold);
+static_assert(petal::render::spacing{3}.value == 3);
+static_assert(petal::render::padding{.left = 2}.left == 2);
+
+void test_constexpr_customization() {
+  // Custom help_style: vertical layout, narrow max_width, custom indent/gap,
+  // defaults hidden.
+  petal::help_style custom{};
+  custom.layout = petal::help_layout::vertical;
+  custom.max_width = 40;
+  custom.indent = 4;
+  custom.column_gap = 4;
+  custom.show_defaults = false;
+  CHECK(custom.layout == petal::help_layout::vertical);
+  CHECK(custom.max_width == 40);
+
+  std::ostringstream styled;
+  petal::render_command_help(styled, "demo", sample_command, custom, 40);
+  CHECK(styled.str().find("Usage: demo sample [options] <input>") !=
+        std::string::npos);
+  CHECK(styled.str().find("[default:") == std::string::npos);
+  CHECK(max_line_length(styled.str()) <= 40);
+
+  // Custom theme: constexpr-constructible, accepted by the renderer.
+  constexpr petal::render::theme accent{
+      .border = petal::style{.fg = petal::color::blue},
+      .heading = petal::style{.fg = petal::color::cyan,
+                              .tm = petal::text_modifier::bold},
+      .option = petal::style{.fg = petal::color::yellow},
+      .description = petal::style{.fg = petal::color::default_fg},
+      .muted = petal::style{.fg = petal::color::green},
+  };
+  static_assert(accent.heading.fg == petal::color::cyan);
+  static_assert(accent.option.fg == petal::color::yellow);
+  CHECK(accent.border.fg == petal::color::blue);
+  const std::string themed = petal::render::render_to_string(
+      petal::render::text("hi"), {.width = 10, .palette = &accent});
+  CHECK(themed == "hi\n");
+
+  // Custom usage + epilog overrides.
+  static constexpr std::array<petal::option, 1> usage_options{{
+      {.long_name = "force",
+       .short_name = 'f',
+       .description = "Force it",
+       .flags = petal::option_flag::none},
+  }};
+  static constexpr petal::command usage_cmd{
+      .name = "deploy",
+      .description = "Deploy things",
+      .options = usage_options,
+      .usage = "demo deploy [--force] <env>",
+      .epilog = "Run `demo help deploy` for details.",
+      .handler = nullptr,
+  };
+  std::ostringstream usage_out;
+  petal::render_command_help(usage_out, "demo", usage_cmd,
+                             petal::help_style{}, 80);
+  CHECK(usage_out.str().find("Usage: demo deploy [--force] <env>") !=
+        std::string::npos);
+  CHECK(usage_out.str().find("Run `demo help deploy`") != std::string::npos);
+}
+
 void test_prompt_fallback() {
   const int saved_stdin = dup(STDIN_FILENO);
   CHECK(saved_stdin >= 0);
@@ -578,6 +650,7 @@ int main() {
   test_help_layouts();
   test_help_defaults_and_usage();
   test_general_help();
+  test_constexpr_customization();
   test_prompt_fallback();
 
   if (failures != 0) {

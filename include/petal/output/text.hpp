@@ -75,6 +75,12 @@ constexpr color_modifier operator|(color_modifier lhs,
                                      static_cast<std::uint8_t>(rhs));
 }
 
+constexpr color_modifier &operator|=(color_modifier &lhs,
+                                     color_modifier rhs) noexcept {
+  lhs = lhs | rhs;
+  return lhs;
+}
+
 inline constexpr bool has_flag(color_modifier value,
                                color_modifier flag) noexcept {
   return (static_cast<std::uint8_t>(value) & static_cast<std::uint8_t>(flag)) !=
