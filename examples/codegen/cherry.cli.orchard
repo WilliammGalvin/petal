@@ -1,6 +1,7 @@
 name = "cherry";
 namespace = "cherry";
 description = "Code-generated cherry CLI";
+version = "1.0.0";
 
 help {
   layout = "auto";
@@ -11,6 +12,7 @@ commands = [
   {
     name = "greet";
     description = "Greet one or more people";
+    aliases = ["hello", "hi"];
     options = [
       {
         long = "shout";
@@ -41,7 +43,16 @@ commands = [
     ];
   },
   {
-    name = "version";
-    description = "Print the version";
+    name = "container";
+    description = "Manage containers";
+    aliases = ["c"];
+    subcommands = [
+      {
+        name = "ls";
+        description = "List containers";
+        aliases = ["list"];
+        handler = "cmd_container_ls";
+      },
+    ];
   },
 ];

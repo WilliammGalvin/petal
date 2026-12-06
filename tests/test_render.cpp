@@ -68,7 +68,9 @@ void test_display_width() {
   CHECK(r::display_width("\033[31mred\033[0m") == 3);
   CHECK(r::display_width("\033[1;4mbold\033[0m") == 4);
   CHECK(r::display_width("é") == 1);
-  CHECK(r::display_width("日本") == 2);
+  CHECK(r::display_width("日本") == 4);
+  CHECK(r::display_width("a\u0301") == 1);
+  CHECK(r::display_width("\U0001F600") == 2);
 }
 
 void test_text() {

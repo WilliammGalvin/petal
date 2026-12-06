@@ -1,6 +1,7 @@
 name = "sample";
 namespace = "sample_cli";
 description = "Generated CLI test";
+version = "1.2.3";
 
 help {
   layout = "vertical";
@@ -11,6 +12,7 @@ commands = [
   {
     name = "greet";
     description = "Greet someone";
+    aliases = ["hi"];
     options = [
       {
         long = "shout";
@@ -42,5 +44,17 @@ commands = [
   {
     name = "info";
     description = "Show information";
+  },
+  {
+    name = "container";
+    description = "Manage containers";
+    aliases = ["c"];
+    subcommands = [
+      {
+        name = "ls";
+        description = "List containers";
+        handler = "cmd_container_ls";
+      },
+    ];
   },
 ];

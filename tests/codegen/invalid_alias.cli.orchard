@@ -1,0 +1,9 @@
+name = "bad";
+namespace = "bad_cli";
+
+commands = [
+  {
+    name = "go";
+    aliases = ["go"];
+  },
+];

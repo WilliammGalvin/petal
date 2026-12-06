@@ -69,7 +69,7 @@ jobs:
 
       - name: Checkout dotorchard
         run: >
-          git clone --depth 1 --branch v0.2.1
+          git clone --depth 1 --branch v2.0.0
           https://github.com/WilliammGalvin/dotorchard.git ../dotorchard
 
       - name: Configure

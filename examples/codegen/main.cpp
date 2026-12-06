@@ -66,8 +66,8 @@ int cmd_greet(const petal::command_context &ctx) {
   return 0;
 }
 
-int cmd_version(const petal::command_context &) {
-  std::cout << "cherry 0.1.0\n";
+int cmd_container_ls(const petal::command_context &) {
+  std::cout << "container-1\ncontainer-2\n";
   return 0;
 }
 

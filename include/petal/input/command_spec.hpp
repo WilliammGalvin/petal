@@ -94,8 +94,10 @@ using handler_fn = int (*)(const command_context &);
 struct command {
   std::string_view name;
   std::string_view description;
+  std::span<const std::string_view> aliases{};
   std::span<const option> options{};
   std::span<const positional> positionals{};
+  std::span<const command> subcommands{};
   // Full usage suffix shown after "Usage: ". Leave empty to generate it.
   std::string_view usage{};
   std::string_view epilog{};

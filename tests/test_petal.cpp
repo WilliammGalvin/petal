@@ -636,6 +636,156 @@ void test_prompt_fallback() {
   }
 }
 
+int alias_handler(const petal::command_context &) { return 11; }
+
+constexpr std::array<std::string_view, 2> alias_names{{"hi", "hello"}};
+constexpr std::array<petal::command, 1> alias_commands{{
+    {.name = "greet",
+     .description = "Greet",
+     .aliases = alias_names,
+     .handler = &alias_handler},
+}};
+
+struct alias_config {
+  static constexpr std::string_view name = "demo";
+  static constexpr std::array<petal::command, 1> commands = alias_commands;
+};
+
+void test_aliases() {
+  using alias_cli = petal::cli<alias_config>;
+  static_assert(alias_cli::find("greet") != nullptr);
+  static_assert(alias_cli::find("hi") == alias_cli::find("greet"));
+  static_assert(alias_cli::find("hello") == alias_cli::find("greet"));
+  static_assert(alias_cli::find("nope") == nullptr);
+
+  std::ostringstream out;
+  std::ostringstream err;
+  std::vector<std::string_view> via_alias{"hi"};
+  CHECK(alias_cli::dispatch(via_alias, out, err) == 11);
+  CHECK(err.str().empty());
+
+  std::ostringstream help_out;
+  std::vector<std::string_view> help_args{"help", "hi"};
+  CHECK(alias_cli::dispatch(help_args, help_out, err) == alias_cli::exit_ok);
+  CHECK(help_out.str().find("Aliases:") != std::string::npos);
+  CHECK(help_out.str().find("hi") != std::string::npos);
+}
+
+int nested_ls_handler(const petal::command_context &) { return 21; }
+int nested_branch_handler(const petal::command_context &) { return 22; }
+
+constexpr std::array<std::string_view, 1> container_aliases{{"c"}};
+constexpr std::array<petal::command, 1> container_subs{{
+    {.name = "ls", .description = "List", .handler = &nested_ls_handler},
+}};
+constexpr std::array<petal::command, 1> nested_commands{{
+    {.name = "container",
+     .description = "Manage",
+     .aliases = container_aliases,
+     .subcommands = container_subs,
+     .handler = nullptr},
+}};
+
+struct nested_config {
+  static constexpr std::string_view name = "demo";
+  static constexpr std::array<petal::command, 1> commands = nested_commands;
+};
+
+void test_nested_subcommands() {
+  using nested_cli = petal::cli<nested_config>;
+  static_assert(nested_cli::find("container") != nullptr);
+  static_assert(nested_cli::find("c") == nested_cli::find("container"));
+
+  std::ostringstream out;
+  std::ostringstream err;
+  std::vector<std::string_view> ls{"container", "ls"};
+  CHECK(nested_cli::dispatch(ls, out, err) == 21);
+
+  out.str({});
+  err.str({});
+  std::vector<std::string_view> alias_path{"c", "ls"};
+  CHECK(nested_cli::dispatch(alias_path, out, err) == 21);
+
+  out.str({});
+  err.str({});
+  std::vector<std::string_view> help_path{"help", "container", "ls"};
+  CHECK(nested_cli::dispatch(help_path, out, err) == nested_cli::exit_ok);
+  CHECK(out.str().find("Usage: demo container ls") != std::string::npos);
+
+  out.str({});
+  err.str({});
+  std::vector<std::string_view> bad_sub{"container", "nope"};
+  CHECK(nested_cli::dispatch(bad_sub, out, err) == nested_cli::exit_usage);
+  CHECK(err.str().find("unknown subcommand") != std::string::npos);
+
+  out.str({});
+  err.str({});
+  std::vector<std::string_view> branch_help{"container", "--help"};
+  CHECK(nested_cli::dispatch(branch_help, out, err) == nested_cli::exit_ok);
+  CHECK(out.str().find("Subcommands:") != std::string::npos);
+}
+
+int version_handler(const petal::command_context &) { return 31; }
+
+constexpr std::array<petal::command, 1> version_commands{{
+    {.name = "go", .description = "Go", .handler = &version_handler},
+}};
+
+struct version_config {
+  static constexpr std::string_view name = "demo";
+  static constexpr std::string_view version = "1.2.3";
+  static constexpr std::array<petal::command, 1> commands = version_commands;
+};
+
+void test_version() {
+  using version_cli = petal::cli<version_config>;
+  static_assert(version_cli::version() == "1.2.3");
+
+  std::ostringstream out;
+  std::ostringstream err;
+  std::vector<std::string_view> v{"version"};
+  CHECK(version_cli::dispatch(v, out, err) == version_cli::exit_ok);
+  CHECK(out.str() == "demo 1.2.3\n");
+
+  out.str({});
+  std::vector<std::string_view> dash{"--version"};
+  CHECK(version_cli::dispatch(dash, out, err) == version_cli::exit_ok);
+  CHECK(out.str() == "demo 1.2.3\n");
+
+  out.str({});
+  std::vector<std::string_view> short_v{"-V"};
+  CHECK(version_cli::dispatch(short_v, out, err) == version_cli::exit_ok);
+  CHECK(out.str() == "demo 1.2.3\n");
+
+  std::ostringstream help_out;
+  std::vector<std::string_view> help{"help"};
+  CHECK(version_cli::dispatch(help, help_out, err) == version_cli::exit_ok);
+  CHECK(help_out.str().find("version") != std::string::npos);
+}
+
+void test_unicode_help_width() {
+  static constexpr std::array<petal::option, 1> opts{{
+      {.long_name = "jobs",
+       .description = "日本語テスト",
+       .flags = petal::option_flag::takes_value},
+  }};
+  static constexpr petal::command cmd{
+      .name = "build", .description = "Build", .options = opts, .handler = nullptr};
+  std::ostringstream out;
+  petal::render_command_help(out, "demo", cmd, petal::help_style{}, 40);
+  // CJK counts 2 columns: wrapping must not exceed the requested width.
+  std::size_t start = 0;
+  while (start <= out.str().size()) {
+    const std::size_t end = out.str().find('\n', start);
+    const std::string line =
+        out.str().substr(start, end == std::string::npos ? end : end - start);
+    CHECK(petal::render::display_width(line) <= 40);
+    if (end == std::string::npos)
+      break;
+    start = end + 1;
+  }
+}
+
 } // namespace
 
 int main() {
@@ -652,6 +802,10 @@ int main() {
   test_general_help();
   test_constexpr_customization();
   test_prompt_fallback();
+  test_aliases();
+  test_nested_subcommands();
+  test_version();
+  test_unicode_help_width();
 
   if (failures != 0) {
     std::cerr << failures << " check(s) failed\n";

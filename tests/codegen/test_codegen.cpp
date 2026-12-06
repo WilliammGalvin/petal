@@ -41,10 +41,16 @@ int sample_cli::cmd_greet(const petal::command_context &ctx) {
 
 int sample_cli::cmd_info(const petal::command_context &) { return 0; }
 
+int sample_cli::cmd_container_ls(const petal::command_context &) { return 9; }
+
 int main() {
-  static_assert(sample_cli::app::command_count() == 2);
+  static_assert(sample_cli::app::command_count() == 3);
   static_assert(sample_cli::app::find("greet") != nullptr);
+  static_assert(sample_cli::app::find("hi") == sample_cli::app::find("greet"));
   static_assert(sample_cli::app::find("info") != nullptr);
+  static_assert(sample_cli::app::find("container") != nullptr);
+  static_assert(sample_cli::app::find("c") == sample_cli::app::find("container"));
+  static_assert(sample_cli::app::version() == "1.2.3");
 
   std::ostringstream out;
   std::ostringstream err;
@@ -69,6 +75,27 @@ int main() {
   CHECK(sample_cli::app::dispatch(help, out, err) == 0);
   CHECK(out.str().find("Usage: sample greet") != std::string::npos);
   CHECK(out.str().find("--shout") != std::string::npos);
+
+  out.str({});
+  err.str({});
+  std::vector<std::string_view> via_alias{"hi", "-s", "--name", "Ada"};
+  CHECK(sample_cli::app::dispatch(via_alias, out, err) == 7);
+  CHECK(capture.shout);
+
+  out.str({});
+  err.str({});
+  std::vector<std::string_view> nested{"container", "ls"};
+  CHECK(sample_cli::app::dispatch(nested, out, err) == 9);
+
+  out.str({});
+  err.str({});
+  std::vector<std::string_view> nested_alias{"c", "ls"};
+  CHECK(sample_cli::app::dispatch(nested_alias, out, err) == 9);
+
+  out.str({});
+  std::vector<std::string_view> ver{"--version"};
+  CHECK(sample_cli::app::dispatch(ver, out, err) == 0);
+  CHECK(out.str() == "sample 1.2.3\n");
 
   err.str({});
   std::vector<std::string_view> bad{"greet", "--nope"};

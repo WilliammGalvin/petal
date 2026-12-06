@@ -34,3 +34,24 @@ add_test(NAME petal_codegen_rejects_reserved_command
           -o ${CMAKE_CURRENT_BINARY_DIR}/invalid_reserved.hpp)
 set_tests_properties(petal_codegen_rejects_reserved_command
   PROPERTIES WILL_FAIL TRUE)
+
+add_test(NAME petal_codegen_rejects_alias_collision
+  COMMAND $<TARGET_FILE:petal-gen>
+          ${CMAKE_CURRENT_SOURCE_DIR}/invalid_alias.cli.orchard
+          -o ${CMAKE_CURRENT_BINARY_DIR}/invalid_alias.hpp)
+set_tests_properties(petal_codegen_rejects_alias_collision
+  PROPERTIES WILL_FAIL TRUE)
+
+add_test(NAME petal_codegen_rejects_nested_positionals
+  COMMAND $<TARGET_FILE:petal-gen>
+          ${CMAKE_CURRENT_SOURCE_DIR}/invalid_nested.cli.orchard
+          -o ${CMAKE_CURRENT_BINARY_DIR}/invalid_nested.hpp)
+set_tests_properties(petal_codegen_rejects_nested_positionals
+  PROPERTIES WILL_FAIL TRUE)
+
+add_test(NAME petal_codegen_rejects_version_command
+  COMMAND $<TARGET_FILE:petal-gen>
+          ${CMAKE_CURRENT_SOURCE_DIR}/invalid_version.cli.orchard
+          -o ${CMAKE_CURRENT_BINARY_DIR}/invalid_version.hpp)
+set_tests_properties(petal_codegen_rejects_version_command
+  PROPERTIES WILL_FAIL TRUE)

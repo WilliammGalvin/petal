@@ -20,16 +20,18 @@ ctest --test-dir build --output-on-failure
   build plus `ctest` plus the demo binaries; exercise `init` manually in a real
   TTY when touching the UI code.
 - CI is `.github/workflows/ci.yml`: Ubuntu GCC/Clang with warnings-as-errors,
-  macOS AppleClang, and a Linux codegen job that clones dotorchard v0.2.1.
+  macOS AppleClang, and a Linux codegen job that clones dotorchard v2.0.0.
   Both jobs install the project and build `tests/consumer` (plus
   `tests/consumer-codegen` in the codegen job). There is no formatter or lint
   config yet; Windows is not in the matrix because the library is POSIX-only.
-- `build/` and `.cache/` are local artifacts; never commit them.
+- `build/`, `build-codegen/`, and `.cache/` are local artifacts; never commit
+  them.
 - Warnings are `-Wall -Wextra -Wpedantic -Wshadow -Wconversion`; build with
   `-DPETAL_WARNINGS_AS_ERRORS=ON` to enforce before handing off.
 - For a library-only check use `-DPETAL_BUILD_EXAMPLES=OFF
   -DPETAL_BUILD_TESTS=OFF`.
-- Codegen is optional and depends on dotorchard:
+- Codegen is optional and depends on dotorchard v2.0.0 (flat schemas, no
+  `fields {}` wrapper):
   ```sh
   cmake -S . -B build -DPETAL_BUILD_CODEGEN=ON \
     -DORCHARD_DOT_SOURCE_DIR=../dotorchard
@@ -40,26 +42,43 @@ ctest --test-dir build --output-on-failure
 ## CLI model
 
 - A CLI config is a `constexpr` struct with `name`, an optional
+  `static constexpr std::string_view version`, an optional
   `static constexpr help_style help`, and a `commands` array. Each `command`
-  may reference `std::span<const option>` and `std::span<const positional>`
-  arrays.
+  may reference `std::span<const option>`, `std::span<const positional>`,
+  `std::span<const std::string_view>` (`aliases`), and
+  `std::span<const command>` (`subcommands`) arrays.
 - Those arrays must have static storage duration: `static constexpr` at
   namespace/class scope or inside a function. A plain local `constexpr` array
   makes the span non-constant and fails to compile.
 - Handlers are `int(const command_context &)`. Use `flag`, `count`, `value`,
   `values`, `value_as<T>`, `positionals`, or `raw` on the context. Views and the
   context point into argv; do not retain them after the handler returns.
+- Leaf commands must have a handler; branching commands with `subcommands`
+  may omit it (`nullptr`) and dispatch to children. Branching commands cannot
+  have `positionals` (remaining words are subcommand names).
+- Aliases are alternative names for a command (`aliases = {"hi"}`); `find()`
+  resolves names and aliases, `help <alias>` works, and help lists
+  `name, alias…`. Aliases must be valid, non-reserved, and unique within their
+  level.
+- Nested subcommands work like `docker container ls`: `command ls` under
+  `command container` dispatches on `argv[1]`, `argv[2]`, …; `help container`,
+  `help container ls`, and `container --help` all render. Help usage for a
+  branch is `<prog> <cmd> <subcommand> [args...]`.
+- Version is opt-in: `static constexpr std::string_view version = "1.0.0"`.
+  When present, `version`, `--version`, and `-V` print `<name> <version>`;
+  `help` lists a `version` row. `help`/`version` names and `-h`/`-V` shorts
+  stay reserved.
 - The parser supports `--k v`, `--k=v`, `-o v`, `-ov`, `-o=v`, combined short
   flags, counted `-vvv`, repeatable values, `--no-*`, `--`, and a lone `-`.
   Repeating a non-repeatable option is an error, as are missing required
   options/positionals and unknown options.
 - `-h`/`--help` is intercepted anywhere before `--`; `help <command>` also
-  prints command help.
-- Validation is compile-time (`static_assert`): `help`, `version`, and `-h` are
-  reserved; long/short option names must be unique; `required` implies a value;
-  `counted` and value are exclusive; `negatable` flags cannot take values or
-  repeat; positionals must be unique, required-before-optional, with `variadic`
-  last.
+  prints command help. `help <branch> <sub>` resolves nested paths.
+- Validation is compile-time (`static_assert`): `help`, `version`, `-h`, `-V`
+  are reserved; command/alias names unique per level; `required` implies a
+  value; `counted` and value are exclusive; `negatable` flags cannot take values
+  or repeat; positionals must be unique, required-before-optional, with `variadic`
+  last; leaf handlers set; no positionals on branching nodes.
 - `command.usage` replaces the entire suffix after `Usage: `.
 - Help layout comes from `Config::help.layout`: `vertical`, `horizontal`, or
   `auto_`. Width resolution is `max_width` -> `COLUMNS` -> `ioctl(TIOCGWINSZ)`
@@ -72,7 +91,9 @@ ctest --test-dir build --output-on-failure
   `renderable` when it provides `measure(const context&) -> size` and
   `render(const context&, std::ostream&)`.
 - Core nodes: `text`, `vertical`/`horizontal` (`vstack`/`hstack`), `align`,
-  `pad`, and `repeat(count, make)` for homogeneous runtime lists. Custom nodes
+  `pad`, `repeat(count, make)`, `box` (single/double_line/rounded/ascii +
+  title + padding), `rule` (optional label), `table` (per-column alignment,
+  header, borders toggle), and `banner` (built-in 5x5 font). Custom nodes
   only need to satisfy the concept.
 - Entry points: `draw(node, out, {.width, .palette})` and
   `render_to_string(node, opts)`.
@@ -81,11 +102,15 @@ ctest --test-dir build --output-on-failure
   be deterministic and const-callable because both `measure` and `render` call
   them.
 - `text` wrapping collapses runs of spaces and hard-breaks overlong words.
-  `display_width` strips ANSI CSI sequences and counts one column per UTF-8
-  code point; wide/combining characters are not handled yet.
-- Not implemented yet: `box`, `rule`, `banner`, `table`, and migrating help
-  onto the renderer. The current help implementation still has its own
-  width/wrap code.
+  `display_width` strips ANSI CSI sequences, counts East Asian wide / emoji
+  as 2 columns and combining / zero-width marks as 0, and counts all other
+  code points as 1. `bytes_for_width` measures display columns (not code
+  points) and skips ANSI sequences.
+- Help renders on top of the render core: `output/help.hpp` delegates wrapping
+  and width measurement to `render::detail::wrap_text` / `display_width`, so
+  help, tables, and boxes agree on CJK/emoji widths. Help keeps its own
+  vertical/horizontal option-list layout (it is not a `renderable` node tree),
+  but shares the width primitives.
 
 ## Code generator
 
@@ -94,48 +119,60 @@ ctest --test-dir build --output-on-failure
   default) and requires dotorchard (`ORCHARD_DOT_SOURCE_DIR` or
   `find_package(orchard-dot CONFIG)`).
 - The spec format uses lists of tables: top-level `name`, optional
-  `namespace`/`description`/`help`, and a `commands` list. Each command has
-  `name`, optional `description`/`handler`/`usage`/`epilog`, and optional
-  `options` and `positionals` lists. Option keys: `long`, `short`,
-  `description`, `value_name`, `default`, `takes_value`, `repeatable`,
-  `counted`, `negatable`, `required`, `hidden`.
+  `namespace`/`description`/`help`/`version`, and a `commands` list. Each
+  command has `name`, optional `description`/`handler`/`usage`/`epilog`/
+  `aliases` (list of strings), optional `subcommands` (list of tables, same
+  shape, recursive), and optional `options` and `positionals` lists. Option
+  keys: `long`, `short`, `description`, `value_name`, `default`,
+  `takes_value`, `repeatable`, `counted`, `negatable`, `required`, `hidden`.
 - The generator embeds an Orchard schema, validates the document, then mirrors
-  petal's semantic rules (reserved names, uniqueness, flag combinations,
-  positional ordering) with source-located diagnostics.
-- Generated headers contain option/positional arrays, a `config` struct, an
-  `app` alias, handler declarations, and `namespace::run(argc, argv)`. Handler
-  names default to `cmd_<sanitized command>`; a `handler` field overrides.
-  Namespaces default to `<sanitized name>_cli`. Negatable options default to
-  `true` unless `default` is set.
+  petal's semantic rules (reserved names incl. `help`/`version`/`-h`/`-V`,
+  command/alias uniqueness per level, flag combinations, positional ordering,
+  no positionals on branching nodes) with source-located diagnostics.
+- Generated headers contain option/positional/alias/subcommand arrays, a
+  `config` struct (with `version` when set), an `app` alias, handler
+  declarations, and `namespace::run(argc, argv)`. Handler names default to
+  `cmd_<sanitized command>`; a `handler` field overrides. Branching commands
+  without an explicit `handler` emit `nullptr`. Namespaces default to
+  `<sanitized name>_cli`. Negatable options default to `true` unless `default`
+  is set.
 - `cmake/PetalCodegen.cmake` provides `petal_add_cli(target SPEC ...)`, which
   runs the generator, adds the header to the target, and adds its directory to
   the include path. `PETAL_INSTALL` installs `petal-gen` and the helper;
   `petal-config.cmake` includes the helper.
 - Codegen tests live in `tests/codegen/`; they are skipped when `petal-gen` is
-  not built. Invalid specs are tested through CTest `WILL_FAIL` cases.
+  not built. Invalid specs are tested through CTest `WILL_FAIL` cases
+  (duplicate options, positional order, reserved names, alias collisions,
+  nested positionals, version command).
 
 ## Layout
 
 - `include/petal/petal.hpp` — header-only `cli<Config>`: command table,
-  validation, dispatch, help entry points, `exit_ok`/`exit_usage`.
-- `include/petal/input/` — `command_spec.hpp` (option/positional/help types),
-  `command_context.hpp` (parsed values), `command_parser.cpp` (schema-aware
-  parser), `args_parser` (standalone tokenizer), and `console_input` (POSIX
-  `termios` raw mode, escape-sequence and UTF-8 key decoding).
+  validation, aliases/nested/version dispatch, help entry points,
+  `exit_ok`/`exit_usage`.
+- `include/petal/input/` — `command_spec.hpp` (option/positional/alias/
+  subcommand/help types), `command_context.hpp` (parsed values),
+  `command_parser.cpp` (schema-aware parser), `args_parser` (standalone
+  tokenizer), and `console_input` (POSIX `termios` raw mode, escape-sequence
+  and UTF-8 key decoding).
 - `include/petal/output/` — ANSI constants, color/text-modifier enums,
   `fg`/`bg`/`with_text`/`with_style`, `print`/`println`, and `help.hpp`
-  (vertical/horizontal help rendering).
-- `include/petal/render/` — concept-based rendering core: `text`, stacks,
-  alignment, padding, repetition, themes, and `draw`/`render_to_string`.
+  (vertical/horizontal help rendering on top of render-core width primitives).
+- `include/petal/render/` — rendering core: `text`, stacks, alignment,
+  padding, repetition, `box`/`rule`/`table`/`banner`, themes, and
+  `draw`/`render_to_string` with CJK/emoji-aware widths.
 - `include/petal/ui/` — interactive prompts (`multi_input`, `get_bool_input`)
   layered on `console_input`.
-- `examples/cherry_cli_demo.cpp` and `examples/render_demo.cpp` — canonical
-  CLI and rendering usage. `examples/codegen/` shows a generated CLI.
+- `examples/cherry_cli_demo.cpp` (aliases, `container ls` nesting, `version`),
+  `examples/render_demo.cpp`, and `examples/format_demo.cpp` — canonical
+  usage. `examples/codegen/` shows a generated CLI.
 - `tools/petal_gen.cpp` — the `.orchard` CLI generator.
 - `cmake/PetalCodegen.cmake` — `petal_add_cli` CMake helper.
 - `tests/consumer/` and `tests/consumer-codegen/` — standalone installed-package
   smoke tests used by CI.
-- `CHANGELOG.md` — release notes; the project is currently `0.2.0`.
+- User docs (`README.md`, `CHANGELOG.md`) are intentionally external to this
+  repo; do not recreate them here. `AGENTS.md` is the in-repo build/agent
+  reference.
 
 ## Gotchas
 
@@ -150,8 +187,8 @@ ctest --test-dir build --output-on-failure
 - Interactive prompts need a TTY; redirecting stdin will not behave as a
   scriptable input source. `multi_input::get_choice()` returns the starting
   index when stdin is not a TTY.
-- README still overstates only two things: command aliases and nested
-  subcommands. Everything else listed there is implemented.
 - Generated headers must be regenerated when the spec changes; use
   `petal_add_cli` rather than running `petal-gen` by hand in build rules.
   `petal-gen` is only installed when `PETAL_BUILD_CODEGEN` was enabled.
+- User docs live outside this repo. Do not add `README.md`/`CHANGELOG.md`
+  back; `AGENTS.md` stays as the in-repo agent reference.

@@ -138,6 +138,13 @@ int cmd_init(const command_context &) {
   return 0;
 }
 
+int cmd_container_ls(const command_context &) {
+  std::cout << "container-1\ncontainer-2\n";
+  return 0;
+}
+
+static constexpr std::array<std::string_view, 2> greet_aliases{{"hello", "hi"}};
+
 static constexpr std::array<option, 3> greet_options{{
     {.long_name = "shout",
      .short_name = 's',
@@ -179,16 +186,27 @@ static constexpr std::array<positional, 1> echo_positionals{{
      .variadic = true},
 }};
 
+static constexpr std::array<std::string_view, 1> container_aliases{{"c"}};
+static constexpr std::array<std::string_view, 1> container_ls_aliases{{"list"}};
+static constexpr std::array<command, 1> container_subs{{
+    {.name = "ls",
+     .description = "List containers",
+     .aliases = container_ls_aliases,
+     .handler = &cmd_container_ls},
+}};
+
 struct demo_cli {
   static constexpr std::string_view name = "cherry";
+  static constexpr std::string_view version = "1.0.0";
   static constexpr help_style help{.layout = help_layout::auto_};
-  static constexpr std::array<command, 4> commands{{
+  static constexpr std::array<command, 5> commands{{
       {.name = "init",
        .description = "Interactive project setup (prompts)",
        .handler = &cmd_init},
 
       {.name = "greet",
        .description = "Greet people (styled output)",
+       .aliases = greet_aliases,
        .options = greet_options,
        .positionals = greet_positionals,
        .handler = &cmd_greet},
@@ -202,14 +220,23 @@ struct demo_cli {
        .options = echo_options,
        .positionals = echo_positionals,
        .handler = &cmd_echo},
+
+      {.name = "container",
+       .description = "Manage containers",
+       .aliases = container_aliases,
+       .subcommands = container_subs,
+       .handler = nullptr},
   }};
 };
 
 using app = cli<demo_cli>;
 
-static_assert(app::command_count() == 4);
+static_assert(app::command_count() == 5);
 static_assert(app::find("init")->handler == &cmd_init);
+static_assert(app::find("hello") == app::find("greet"));
+static_assert(app::find("c") == app::find("container"));
 static_assert(app::find("nope") == nullptr);
+static_assert(app::version() == "1.0.0");
 
 } // namespace
 

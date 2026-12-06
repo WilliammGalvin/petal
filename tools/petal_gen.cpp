@@ -22,62 +22,79 @@ namespace {
 using namespace orchard::dot;
 
 constexpr std::string_view cli_schema = R"PETAL_CLI_SCHEMA(
-fields {
-  name { type = "string"; required = true; min_length = 1; }
-  namespace { type = "string"; }
-  description { type = "string"; }
+name: string {
+  min_length = 1;
+}
+namespace: string?;
+description: string?;
+version: string?;
 
-  help {
-    type = "table";
-    fields {
-      layout { type = "string"; one_of = ["vertical", "horizontal", "auto"]; }
-      max_width { type = "int"; min = 0; }
-      indent { type = "int"; min = 0; }
-      column_gap { type = "int"; min = 0; }
-      show_defaults { type = "bool"; }
-    }
+help: table? {
+  layout: string? {
+    one_of = ["vertical", "horizontal", "auto"];
+  }
+  max_width: int? {
+    min = 0;
+  }
+  indent: int? {
+    min = 0;
+  }
+  column_gap: int? {
+    min = 0;
+  }
+  show_defaults: bool?;
+}
+
+commands: list {
+  of = "table";
+  min_items = 1;
+
+  name: string {
+    min_length = 1;
+  }
+  description: string?;
+  handler: string?;
+  usage: string?;
+  epilog: string?;
+
+  aliases: list? {
+    of = "string";
   }
 
-  commands {
-    type = "list";
+  subcommands: list? {
     of = "table";
-    min_items = 1;
-    fields {
-      name { type = "string"; required = true; min_length = 1; }
-      description { type = "string"; }
-      handler { type = "string"; }
-      usage { type = "string"; }
-      epilog { type = "string"; }
+    allow_unknown = true;
+  }
 
-      options {
-        type = "list";
-        of = "table";
-        fields {
-          long { type = "string"; required = true; min_length = 1; }
-          short { type = "string"; max_length = 1; }
-          description { type = "string"; }
-          value_name { type = "string"; }
-          default { type = "string"; }
-          takes_value { type = "bool"; }
-          repeatable { type = "bool"; }
-          counted { type = "bool"; }
-          negatable { type = "bool"; }
-          required { type = "bool"; }
-          hidden { type = "bool"; }
-        }
-      }
+  options: list? {
+    of = "table";
 
-      positionals {
-        type = "list";
-        of = "table";
-        fields {
-          name { type = "string"; required = true; min_length = 1; }
-          description { type = "string"; }
-          required { type = "bool"; }
-          variadic { type = "bool"; }
-        }
-      }
+    long: string {
+      min_length = 1;
     }
+    short: string? {
+      max_length = 1;
+    }
+    description: string?;
+    value_name: string?;
+    default: string?;
+    takes_value: bool?;
+    repeatable: bool?;
+    counted: bool?;
+    negatable: bool?;
+    required: bool?;
+    hidden: bool?;
+  }
+
+  positionals: list? {
+    of = "table";
+
+    name: string {
+      min_length = 1;
+    }
+    description: string?;
+    required: bool?;
+    variadic: bool?;
   }
 }
 )PETAL_CLI_SCHEMA";
@@ -107,9 +124,12 @@ struct command_spec {
   std::string name;
   std::string description;
   std::string handler;
+  bool explicit_handler{false};
   std::string usage;
   std::string epilog;
   std::string symbol;
+  std::vector<std::string> aliases;
+  std::vector<command_spec> subcommands;
   std::vector<option_spec> options;
   std::vector<positional_spec> positionals;
 };
@@ -117,6 +137,7 @@ struct command_spec {
 struct cli_spec {
   std::string name;
   std::string namespace_name;
+  std::string version;
   std::string layout{"auto"};
   std::size_t max_width{0};
   std::size_t indent{2};
@@ -358,7 +379,178 @@ std::string option_flags(const option_spec &opt) {
   return out;
 }
 
+
+std::vector<std::string> get_string_list(const table &tbl, std::string_view key) {
+  std::vector<std::string> out;
+  if (const value *v = tbl.get(key)) {
+    if (const auto *list = v->as_list()) {
+      for (const value &item : *list) {
+        if (const auto *text = item.as_string())
+          out.push_back(*text);
+      }
+    }
+  }
+  return out;
+}
+
+command_spec parse_command_table(const table &command_table, const value &command_value,
+                                 diagnostics &errors, std::set<std::string> &command_names,
+                                 std::set<std::string> &alias_names,
+                                 std::set<std::string> &symbol_bases,
+                                 std::set<std::string> &default_handlers,
+                                 int depth);
+
+command_spec parse_command_table(const table &command_table, const value &command_value,
+                                 diagnostics &errors, std::set<std::string> &command_names,
+                                 std::set<std::string> &alias_names,
+                                 std::set<std::string> &symbol_bases,
+                                 std::set<std::string> &default_handlers,
+                                 int depth) {
+  command_spec command;
+  command.name = get_string(command_table, "name");
+  command.description = get_string(command_table, "description");
+  command.usage = get_string(command_table, "usage");
+  command.epilog = get_string(command_table, "epilog");
+  command.aliases = get_string_list(command_table, "aliases");
+
+  if (depth > 8) {
+    add_error(errors, command_value.span(), "subcommand nesting too deep in '" + command.name + "'");
+    return command;
+  }
+
+  if (!valid_name(command.name)) {
+    add_error(errors, command_value.span(), "command name '" + command.name + "' is invalid");
+  }
+  if (command.name == "help" || command.name == "version") {
+    add_error(errors, command_value.span(), "command name '" + command.name + "' is reserved");
+  }
+  if (!command_names.insert(command.name).second) {
+    add_error(errors, command_value.span(), "duplicate command '" + command.name + "'");
+  }
+  for (const std::string &alias : command.aliases) {
+    if (!valid_name(alias)) {
+      add_error(errors, command_value.span(), "alias '" + alias + "' is invalid");
+    }
+    if (alias == "help" || alias == "version") {
+      add_error(errors, command_value.span(), "alias '" + alias + "' is reserved");
+    }
+    if (alias == command.name) {
+      add_error(errors, command_value.span(), "alias '" + alias + "' duplicates its command");
+    }
+    if (!alias_names.insert(alias).second || command_names.count(alias) != 0) {
+      add_error(errors, command_value.span(), "duplicate alias '" + alias + "'");
+    }
+  }
+
+  const std::string explicit_handler = get_string(command_table, "handler");
+  if (!explicit_handler.empty()) {
+    command.handler = explicit_handler;
+    command.explicit_handler = true;
+    if (!is_identifier(command.handler) || is_keyword(command.handler)) {
+      add_error(errors, command_value.span(), "handler '" + command.handler + "' is not a valid C++ identifier");
+    } else if (command.handler == "config" || command.handler == "app" || command.handler == "run") {
+      add_error(errors, command_value.span(), "handler name '" + command.handler + "' is reserved");
+    }
+    default_handlers.insert(command.handler);
+  }
+
+  command.symbol = unique_name(sanitize_identifier(command.name.empty() ? "cmd" : command.name), symbol_bases);
+
+  // Subcommands (recursive).
+  if (const value *subs_value = command_table.get("subcommands"); subs_value != nullptr) {
+    if (const value_list *subs = subs_value->as_list(); subs != nullptr) {
+      std::set<std::string> sub_names;
+      std::set<std::string> sub_aliases;
+      for (const value &sub_value : *subs) {
+        const table *sub_table = sub_value.as_table();
+        if (sub_table == nullptr) continue;
+        command_spec sub = parse_command_table(*sub_table, sub_value, errors, sub_names, sub_aliases, symbol_bases, default_handlers, depth + 1);
+        command.subcommands.push_back(std::move(sub));
+      }
+      // Merge child names into sibling scope check done per-level via sub_names/sub_aliases.
+      for (const auto &s : command.subcommands) {
+        (void)s;
+      }
+    }
+  }
+
+  if (!command.subcommands.empty() && command.explicit_handler == false) {
+    // Branching node without explicit handler: no handler (nullptr).
+    command.handler.clear();
+  } else if (command.explicit_handler == false) {
+    command.handler = unique_name("cmd_" + sanitize_identifier(command.name), default_handlers);
+  }
+
+  std::set<std::string> long_names;
+  std::set<char> short_names;
+  if (const value *options_value = command_table.get("options"); options_value != nullptr) {
+    if (const value_list *options = options_value->as_list(); options != nullptr) {
+      for (const value &option_value : *options) {
+        const table *option_table = option_value.as_table();
+        if (option_table == nullptr) continue;
+        option_spec option;
+        option.long_name = get_string(*option_table, "long");
+        option.description = get_string(*option_table, "description");
+        option.value_name = get_string(*option_table, "value_name");
+        option.default_value = get_string(*option_table, "default");
+        option.takes_value = get_bool(*option_table, "takes_value");
+        option.repeatable = get_bool(*option_table, "repeatable");
+        option.counted = get_bool(*option_table, "counted");
+        option.negatable = get_bool(*option_table, "negatable");
+        option.required = get_bool(*option_table, "required");
+        option.hidden = get_bool(*option_table, "hidden");
+        if (option.negatable && option.default_value.empty()) option.default_value = "true";
+        const std::string short_name = get_string(*option_table, "short");
+        if (short_name.size() == 1) option.short_name = short_name.front();
+        else if (!short_name.empty()) add_error(errors, option_value.span(), "option short name must be exactly one character");
+        if (!valid_name(option.long_name)) add_error(errors, option_value.span(), "option name '" + option.long_name + "' is invalid");
+        if (!long_names.insert(option.long_name).second) add_error(errors, option_value.span(), "duplicate option '--" + option.long_name + "' in command '" + command.name + "'");
+        if (option.long_name == "help" || option.long_name == "version") add_error(errors, option_value.span(), "option name '--" + option.long_name + "' is reserved");
+        if (option.short_name != '\0') {
+          if (!valid_short(option.short_name)) add_error(errors, option_value.span(), "option short name is not a printable character");
+          else if (option.short_name == 'h' || option.short_name == 'V') add_error(errors, option_value.span(), std::string{"option short name '-"} + option.short_name + "' is reserved");
+          else if (!short_names.insert(option.short_name).second) add_error(errors, option_value.span(), std::string{"duplicate short option '-"} + option.short_name + "'");
+        }
+        if (option.required && !option.takes_value) add_error(errors, option_value.span(), "required option '--" + option.long_name + "' must take a value");
+        if (option.counted && option.takes_value) add_error(errors, option_value.span(), "counted option '--" + option.long_name + "' cannot take a value");
+        if (option.negatable && (option.takes_value || option.counted || option.repeatable)) add_error(errors, option_value.span(), "negatable option '--" + option.long_name + "' cannot take a value, be counted, or repeat");
+        command.options.push_back(std::move(option));
+      }
+    }
+  }
+
+  std::set<std::string> positional_names;
+  bool seen_optional = false;
+  if (!command.subcommands.empty() && command_table.get("positionals") != nullptr) {
+    if (const auto *pl = command_table.get("positionals")->as_list(); pl != nullptr && !pl->empty()) {
+      add_error(errors, command_value.span(), "command '" + command.name + "' cannot have both subcommands and positionals");
+    }
+  }
+  if (const value *positionals_value = command_table.get("positionals"); positionals_value != nullptr) {
+    if (const value_list *positionals = positionals_value->as_list(); positionals != nullptr) {
+      for (std::size_t index = 0; index < positionals->size(); ++index) {
+        const value &positional_value = (*positionals)[index];
+        const table *positional_table = positional_value.as_table();
+        if (positional_table == nullptr) continue;
+        positional_spec positional;
+        positional.name = get_string(*positional_table, "name");
+        positional.description = get_string(*positional_table, "description");
+        positional.required = get_bool(*positional_table, "required");
+        positional.variadic = get_bool(*positional_table, "variadic");
+        if (!valid_name(positional.name)) add_error(errors, positional_value.span(), "positional name '" + positional.name + "' is invalid");
+        if (!positional_names.insert(positional.name).second) add_error(errors, positional_value.span(), "duplicate positional '" + positional.name + "' in command '" + command.name + "'");
+        if (positional.variadic && index + 1 != positionals->size()) add_error(errors, positional_value.span(), "variadic positional '" + positional.name + "' must be last");
+        if (!positional.required) seen_optional = true;
+        else if (seen_optional) add_error(errors, positional_value.span(), "required positional '" + positional.name + "' cannot follow an optional positional");
+        command.positionals.push_back(std::move(positional));
+      }
+    }
+  }
+  return command;
+}
+
 build_result build_spec(const value &doc, std::string_view namespace_override) {
+
   build_result result;
 
   const table *root = doc.as_table();
@@ -409,6 +601,8 @@ build_result build_spec(const value &doc, std::string_view namespace_override) {
     }
   }
 
+  result.spec.version = get_string(*root, "version");
+
   const value *commands_value = root->get("commands");
   const value_list *commands =
       commands_value != nullptr ? commands_value->as_list() : nullptr;
@@ -418,6 +612,7 @@ build_result build_spec(const value &doc, std::string_view namespace_override) {
   }
 
   std::set<std::string> command_names;
+  std::set<std::string> alias_names;
   std::set<std::string> symbol_bases;
   std::set<std::string> default_handlers;
 
@@ -425,194 +620,15 @@ build_result build_spec(const value &doc, std::string_view namespace_override) {
     const table *command_table = command_value.as_table();
     if (command_table == nullptr)
       continue;
-
-    command_spec command;
-    command.name = get_string(*command_table, "name");
-    command.description = get_string(*command_table, "description");
-    command.usage = get_string(*command_table, "usage");
-    command.epilog = get_string(*command_table, "epilog");
-
-    if (!valid_name(command.name)) {
-      add_error(result.errors, command_value.span(),
-                "command name '" + command.name + "' is invalid");
-    }
-
-    if (command.name == "help") {
-      add_error(result.errors, command_value.span(),
-                "command name 'help' is reserved");
-    }
-
-    if (!command_names.insert(command.name).second) {
-      add_error(result.errors, command_value.span(),
-                "duplicate command '" + command.name + "'");
-    }
-
-    const std::string explicit_handler = get_string(*command_table, "handler");
-    if (!explicit_handler.empty()) {
-      command.handler = explicit_handler;
-      if (!is_identifier(command.handler) || is_keyword(command.handler)) {
-        add_error(result.errors, command_value.span(),
-                  "handler '" + command.handler +
-                      "' is not a valid C++ identifier");
-      } else if (command.handler == "config" || command.handler == "app" ||
-                 command.handler == "run") {
-        add_error(result.errors, command_value.span(),
-                  "handler name '" + command.handler + "' is reserved");
-      }
-
-      default_handlers.insert(command.handler);
-    } else {
-      command.handler = unique_name(
-          "cmd_" + sanitize_identifier(command.name), default_handlers);
-    }
-
-    command.symbol =
-        unique_name(sanitize_identifier(command.name), symbol_bases);
-
-    std::set<std::string> long_names;
-    std::set<char> short_names;
-
-    if (const value *options_value = command_table->get("options");
-        options_value != nullptr) {
-      if (const value_list *options = options_value->as_list();
-          options != nullptr) {
-        for (const value &option_value : *options) {
-          const table *option_table = option_value.as_table();
-          if (option_table == nullptr)
-            continue;
-
-          option_spec option;
-          option.long_name = get_string(*option_table, "long");
-          option.description = get_string(*option_table, "description");
-          option.value_name = get_string(*option_table, "value_name");
-          option.default_value = get_string(*option_table, "default");
-          option.takes_value = get_bool(*option_table, "takes_value");
-          option.repeatable = get_bool(*option_table, "repeatable");
-          option.counted = get_bool(*option_table, "counted");
-          option.negatable = get_bool(*option_table, "negatable");
-          option.required = get_bool(*option_table, "required");
-          option.hidden = get_bool(*option_table, "hidden");
-
-          if (option.negatable && option.default_value.empty())
-            option.default_value = "true";
-
-          const std::string short_name =
-              get_string(*option_table, "short");
-          if (short_name.size() == 1) {
-            option.short_name = short_name.front();
-          } else if (!short_name.empty()) {
-            add_error(result.errors, option_value.span(),
-                      "option short name must be exactly one character");
-          }
-
-          if (!valid_name(option.long_name)) {
-            add_error(result.errors, option_value.span(),
-                      "option name '" + option.long_name + "' is invalid");
-          }
-
-          if (!long_names.insert(option.long_name).second) {
-            add_error(result.errors, option_value.span(),
-                      "duplicate option '--" + option.long_name +
-                          "' in command '" + command.name + "'");
-          }
-
-          if (option.long_name == "help" || option.long_name == "version") {
-            add_error(result.errors, option_value.span(),
-                      "option name '--" + option.long_name +
-                          "' is reserved");
-          }
-
-          if (option.short_name != '\0') {
-            if (!valid_short(option.short_name)) {
-              add_error(result.errors, option_value.span(),
-                        "option short name is not a printable character");
-            } else if (option.short_name == 'h') {
-              add_error(result.errors, option_value.span(),
-                        "option short name '-h' is reserved");
-            } else if (!short_names.insert(option.short_name).second) {
-              add_error(result.errors, option_value.span(),
-                        std::string{"duplicate short option '-"} +
-                            option.short_name + "'");
-            }
-          }
-
-          if (option.required && !option.takes_value) {
-            add_error(result.errors, option_value.span(),
-                      "required option '--" + option.long_name +
-                          "' must take a value");
-          }
-
-          if (option.counted && option.takes_value) {
-            add_error(result.errors, option_value.span(),
-                      "counted option '--" + option.long_name +
-                          "' cannot take a value");
-          }
-
-          if (option.negatable &&
-              (option.takes_value || option.counted || option.repeatable)) {
-            add_error(result.errors, option_value.span(),
-                      "negatable option '--" + option.long_name +
-                          "' cannot take a value, be counted, or repeat");
-          }
-
-          command.options.push_back(std::move(option));
-        }
-      }
-    }
-
-    std::set<std::string> positional_names;
-    bool seen_optional = false;
-
-    if (const value *positionals_value = command_table->get("positionals");
-        positionals_value != nullptr) {
-      if (const value_list *positionals = positionals_value->as_list();
-          positionals != nullptr) {
-        for (std::size_t index = 0; index < positionals->size(); ++index) {
-          const value &positional_value = (*positionals)[index];
-          const table *positional_table = positional_value.as_table();
-          if (positional_table == nullptr)
-            continue;
-
-          positional_spec positional;
-          positional.name = get_string(*positional_table, "name");
-          positional.description =
-              get_string(*positional_table, "description");
-          positional.required = get_bool(*positional_table, "required");
-          positional.variadic = get_bool(*positional_table, "variadic");
-
-          if (!valid_name(positional.name)) {
-            add_error(result.errors, positional_value.span(),
-                      "positional name '" + positional.name + "' is invalid");
-          }
-
-          if (!positional_names.insert(positional.name).second) {
-            add_error(result.errors, positional_value.span(),
-                      "duplicate positional '" + positional.name +
-                          "' in command '" + command.name + "'");
-          }
-
-          if (positional.variadic && index + 1 != positionals->size()) {
-            add_error(result.errors, positional_value.span(),
-                      "variadic positional '" + positional.name +
-                          "' must be last");
-          }
-
-          if (!positional.required) {
-            seen_optional = true;
-          } else if (seen_optional) {
-            add_error(result.errors, positional_value.span(),
-                      "required positional '" + positional.name +
-                          "' cannot follow an optional positional");
-          }
-
-          command.positionals.push_back(std::move(positional));
-        }
-      }
-    }
-
+    command_spec command = parse_command_table(*command_table, command_value,
+        result.errors, command_names, alias_names, symbol_bases,
+        default_handlers, 0);
     result.spec.commands.push_back(std::move(command));
   }
 
+  // Top-level alias/name collisions across levels are checked per-level in
+  // parse_command_table; also reject a top-level alias colliding with a
+  // top-level command name (handled there via shared sets).
   return result;
 }
 
@@ -649,6 +665,55 @@ void emit_positional(std::ostream &out, const positional_spec &positional) {
   out << "},\n";
 }
 
+void collect_handlers(const command_spec &command, std::set<std::string> &seen, std::vector<std::string> &ordered) {
+  if (!command.handler.empty() && seen.insert(command.handler).second)
+    ordered.push_back(command.handler);
+  for (const auto &sub : command.subcommands)
+    collect_handlers(sub, seen, ordered);
+}
+
+void emit_command_arrays(std::ostringstream &out, const command_spec &command) {
+  for (const auto &sub : command.subcommands)
+    emit_command_arrays(out, sub);
+  if (!command.aliases.empty()) {
+    out << "inline constexpr std::array<std::string_view, " << command.aliases.size() << "> " << command.symbol << "_aliases{{";
+    for (std::size_t i = 0; i < command.aliases.size(); ++i) {
+      if (i != 0) out << ", ";
+      out << cpp_string(command.aliases[i]);
+    }
+    out << "}};\n\n";
+  }
+  if (!command.options.empty()) {
+    out << "inline constexpr std::array<petal::option, " << command.options.size() << "> " << command.symbol << "_options{{\n";
+    for (const option_spec &option : command.options)
+      emit_option(out, option);
+    out << "}};\n\n";
+  }
+  if (!command.positionals.empty()) {
+    out << "inline constexpr std::array<petal::positional, " << command.positionals.size() << "> " << command.symbol << "_positionals{{\n";
+    for (const positional_spec &positional : command.positionals)
+      emit_positional(out, positional);
+    out << "}};\n\n";
+  }
+  if (!command.subcommands.empty()) {
+    out << "inline constexpr std::array<petal::command, " << command.subcommands.size() << "> " << command.symbol << "_subs{{\n";
+    for (const auto &sub : command.subcommands) {
+      out << "      {.name = " << cpp_string(sub.name);
+      if (!sub.description.empty()) out << ",\n       .description = " << cpp_string(sub.description);
+      if (!sub.aliases.empty()) out << ",\n       .aliases = " << sub.symbol << "_aliases";
+      if (!sub.options.empty()) out << ",\n       .options = " << sub.symbol << "_options";
+      if (!sub.positionals.empty()) out << ",\n       .positionals = " << sub.symbol << "_positionals";
+      if (!sub.subcommands.empty()) out << ",\n       .subcommands = " << sub.symbol << "_subs";
+      if (!sub.usage.empty()) out << ",\n       .usage = " << cpp_string(sub.usage);
+      if (!sub.epilog.empty()) out << ",\n       .epilog = " << cpp_string(sub.epilog);
+      if (!sub.handler.empty()) out << ",\n       .handler = &" << sub.handler;
+      else out << ",\n       .handler = nullptr";
+      out << "},\n";
+    }
+    out << "}};\n\n";
+  }
+}
+
 std::string emit_header(const cli_spec &spec, std::string_view source_name) {
   std::ostringstream out;
 
@@ -660,38 +725,25 @@ std::string emit_header(const cli_spec &spec, std::string_view source_name) {
       << "#include <petal/petal.hpp>\n\n"
       << "namespace " << spec.namespace_name << " {\n\n";
 
-  std::set<std::string> declared_handlers;
-  for (const command_spec &command : spec.commands) {
-    if (declared_handlers.insert(command.handler).second)
-      out << "int " << command.handler
-          << "(const petal::command_context &);\n";
+  {
+    std::set<std::string> seen;
+    std::vector<std::string> ordered;
+    for (const command_spec &command : spec.commands)
+      collect_handlers(command, seen, ordered);
+    for (const std::string &h : ordered)
+      out << "int " << h << "(const petal::command_context &);\n";
   }
   out << '\n';
 
-  for (const command_spec &command : spec.commands) {
-    if (!command.options.empty()) {
-      out << "inline constexpr std::array<petal::option, "
-          << command.options.size() << "> " << command.symbol
-          << "_options{{\n";
-      for (const option_spec &option : command.options)
-        emit_option(out, option);
-      out << "}};\n\n";
-    }
-
-    if (!command.positionals.empty()) {
-      out << "inline constexpr std::array<petal::positional, "
-          << command.positionals.size() << "> " << command.symbol
-          << "_positionals{{\n";
-      for (const positional_spec &positional : command.positionals)
-        emit_positional(out, positional);
-      out << "}};\n\n";
-    }
-  }
+  for (const command_spec &command : spec.commands)
+    emit_command_arrays(out, command);
 
   out << "struct config {\n"
       << "  static constexpr std::string_view name = " << cpp_string(spec.name)
-      << ";\n"
-      << "  static constexpr petal::help_style help{\n"
+      << ";\n";
+  if (!spec.version.empty())
+    out << "  static constexpr std::string_view version = " << cpp_string(spec.version) << ";\n";
+  out << "  static constexpr petal::help_style help{\n"
       << "      .layout = " << layout_name(spec.layout) << ",\n"
       << "      .max_width = " << spec.max_width << ",\n"
       << "      .indent = " << spec.indent << ",\n"
@@ -704,23 +756,25 @@ std::string emit_header(const cli_spec &spec, std::string_view source_name) {
 
   for (const command_spec &command : spec.commands) {
     out << "      {.name = " << cpp_string(command.name);
-
     if (!command.description.empty())
       out << ",\n       .description = " << cpp_string(command.description);
-
+    if (!command.aliases.empty())
+      out << ",\n       .aliases = " << command.symbol << "_aliases";
     if (!command.options.empty())
       out << ",\n       .options = " << command.symbol << "_options";
-
     if (!command.positionals.empty())
       out << ",\n       .positionals = " << command.symbol << "_positionals";
-
+    if (!command.subcommands.empty())
+      out << ",\n       .subcommands = " << command.symbol << "_subs";
     if (!command.usage.empty())
       out << ",\n       .usage = " << cpp_string(command.usage);
-
     if (!command.epilog.empty())
       out << ",\n       .epilog = " << cpp_string(command.epilog);
-
-    out << ",\n       .handler = &" << command.handler << "},\n";
+    if (!command.handler.empty())
+      out << ",\n       .handler = &" << command.handler;
+    else
+      out << ",\n       .handler = nullptr";
+    out << "},\n";
   }
 
   out << "  }};\n"
