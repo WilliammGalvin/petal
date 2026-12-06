@@ -20,7 +20,7 @@
 //
 // Runtime boundary: argv parsing stays runtime, as it must. The constexpr
 // surface is the config table itself: command_count(), commands(), find(),
-// and the sorted command table are constexpr; run()/dispatch()/print_help()/
+// and the command table are constexpr; run()/dispatch()/print_help()/
 // print_command_help()/print_version() perform I/O and argument parsing at
 // runtime.
 //

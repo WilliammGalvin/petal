@@ -89,6 +89,11 @@ jobs:
       - name: Install
         run: cmake --install build --config Release --prefix install
 
+      - name: Installed petal smoke
+        run: |
+          ./install/bin/petal version
+          ./install/bin/petal gen --help
+
       - name: Installed codegen consumer
         run: |
           cmake -S tests/consumer-codegen -B consumer-build \

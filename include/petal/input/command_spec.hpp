@@ -6,11 +6,13 @@
 // Everything in this header is a literal type: option, positional,
 // help_style, and command are aggregate, constexpr-constructible structs.
 // A CLI config is a user-defined struct with `name`, an optional
+// `static constexpr std::string_view version`, an optional
 // `static constexpr help_style help`, and a `commands` array; petal
 // validates it with static_assert diagnostics (see <petal/petal.hpp>).
 //
-// Static-storage requirement: command::options and command::positionals are
-// std::span views into option/positional arrays. Those arrays MUST have
+// Static-storage requirement: command::options, command::positionals,
+// command::aliases, and command::subcommands are std::span views into
+// arrays. Those arrays MUST have
 // static storage duration (`static constexpr` at namespace/class scope, or
 // `static constexpr` inside a function). A plain local `constexpr` array has
 // automatic storage duration: the span pointing into it is not a constant

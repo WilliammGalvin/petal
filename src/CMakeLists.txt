@@ -32,6 +32,7 @@ target_sources(petal
             "${PROJECT_SOURCE_DIR}/include/petal/render/text.hpp"
             "${PROJECT_SOURCE_DIR}/include/petal/ui/bool_input.hpp"
             "${PROJECT_SOURCE_DIR}/include/petal/ui/dialog_input.hpp"
+            "${PROJECT_SOURCE_DIR}/include/petal/ui/line_input.hpp"
             "${PROJECT_SOURCE_DIR}/include/petal/ui/multi_input.hpp"
 )
 

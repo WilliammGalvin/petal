@@ -76,6 +76,14 @@ inline constexpr std::string_view cursor_home = "\033[H";
 inline constexpr std::string_view hide_cursor = "\033[?25l";
 inline constexpr std::string_view show_cursor = "\033[?25h";
 
+[[nodiscard]] inline std::string cursor_back(std::size_t n) {
+  return "\033[" + std::to_string(n) + "D";
+}
+
+[[nodiscard]] inline std::string cursor_forward(std::size_t n) {
+  return "\033[" + std::to_string(n) + "C";
+}
+
 [[nodiscard]] inline std::string fg256(std::uint8_t n) {
   return "\033[38;5;" + std::to_string(n) + "m";
 }

@@ -7,6 +7,7 @@
 #include <petal/output/print.hpp>
 #include <petal/petal.hpp>
 #include <petal/ui/bool_input.hpp>
+#include <petal/ui/line_input.hpp>
 #include <petal/ui/multi_input.hpp>
 #include <string>
 #include <string_view>
@@ -129,9 +130,11 @@ int cmd_init(const command_context &) {
 
   multi_input level_prompt{"Log level?", levels, /*starting_idx=*/1};
   const std::size_t level = level_prompt.get_choice();
+  const std::string name = get_text_input("Project name?", "my-app");
   const bool git = get_bool_input("Initialise a git repository?", true);
 
-  std::cout << "\nlog level : " << fg(levels[level], color::green)
+  std::cout << "\nname      : " << fg(name, color::green)
+            << "\nlog level : " << fg(levels[level], color::green)
             << "\ngit       : "
             << fg(git ? "yes" : "no", git ? color::green : color::yellow)
             << '\n';

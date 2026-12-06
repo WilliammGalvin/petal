@@ -173,8 +173,9 @@ ctest --test-dir build --output-on-failure
 - `include/petal/render/` — rendering core: `text`, stacks, alignment,
   padding, repetition, `box`/`rule`/`table`/`banner`, themes, and
   `draw`/`render_to_string` with CJK/emoji-aware widths.
-- `include/petal/ui/` — interactive prompts (`multi_input`, `get_bool_input`)
-  layered on `console_input`.
+- `include/petal/ui/` — interactive prompts (`line_input` /
+  `get_text_input`, `multi_input`, `get_bool_input`, `dialog_index` /
+  `handle_key`) layered on `console_input`.
 - `examples/cherry_cli_demo.cpp` (aliases, `container ls` nesting, `version`),
   `examples/render_demo.cpp`, and `examples/format_demo.cpp` — canonical
   usage. `examples/codegen/` shows a generated CLI.

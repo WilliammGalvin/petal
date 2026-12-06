@@ -12,6 +12,7 @@
 #include <petal/petal.hpp>
 #include <petal/render.hpp>
 #include <petal/ui/multi_input.hpp>
+#include <petal/ui/line_input.hpp>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -786,6 +787,130 @@ void test_unicode_help_width() {
   }
 }
 
+void test_line_buffer_ops() {
+  petal::line_state st;
+  CHECK(st.cursor == 0);
+  CHECK(!st.erase_before());
+  CHECK(!st.erase_at());
+  CHECK(!st.move_left());
+
+  st.insert(U'a');
+  st.insert(0x65E5U); // CJK, single code point
+  st.insert(U'b');
+  CHECK(st.text.size() == 3);
+  CHECK(st.cursor == 3);
+  CHECK(petal::detail::utf8_encode(st.text) == "a\xE6\x97\xA5"
+                                              "b");
+
+  CHECK(st.move_left());
+  CHECK(st.cursor == 2);
+  CHECK(st.erase_before());
+  CHECK(st.cursor == 1);
+  CHECK(petal::detail::utf8_encode(st.text) == "ab");
+
+  CHECK(st.move_home());
+  CHECK(st.cursor == 0);
+  CHECK(!st.move_home());
+  CHECK(st.erase_at());
+  CHECK(petal::detail::utf8_encode(st.text) == "b");
+  CHECK(st.cursor == 0);
+
+  CHECK(st.move_end());
+  CHECK(st.cursor == 1);
+  CHECK(!st.move_end());
+  CHECK(!st.move_right());
+
+  st.insert(U' ');
+  st.insert(U'x');
+  st.insert(U'y');
+  CHECK(st.erase_word_before());
+  CHECK(petal::detail::utf8_encode(st.text) == "b ");
+  CHECK(st.erase_word_before());
+  CHECK(petal::detail::utf8_encode(st.text).empty());
+
+  st.insert(U'z');
+  CHECK(st.clear());
+  CHECK(st.text.empty());
+  CHECK(st.cursor == 0);
+  CHECK(!st.clear());
+
+  // UTF-8 round trip, including an invalid sequence.
+  const std::string mixed = "hi \xE6\x97\xA5\xFF!";
+  const std::u32string decoded = petal::detail::utf8_decode(mixed);
+  CHECK(decoded.size() == 6); // h, i, space, CJK, U+FFFD, !
+  CHECK(decoded[4] == 0xFFFDU);
+  CHECK(petal::detail::utf8_encode(decoded) ==
+        "hi \xE6\x97\xA5\xEF\xBF\xBD!");
+}
+
+void test_text_fallback() {
+  const int saved_stdin = dup(STDIN_FILENO);
+  CHECK(saved_stdin >= 0);
+  CHECK(std::freopen("/dev/null", "r", stdin) != nullptr);
+
+  petal::line_input prompt{"Name?", "ada"};
+  CHECK(prompt.get_line() == "ada");
+  CHECK(petal::get_text_input("Name?") == "");
+  CHECK(petal::get_text_input("Name?", "bob") == "bob");
+
+  if (saved_stdin >= 0) {
+    dup2(saved_stdin, STDIN_FILENO);
+    close(saved_stdin);
+  }
+}
+
+int deep_ls_handler(const petal::command_context &) { return 31; }
+
+constexpr std::array<petal::command, 1> deep_level3{{
+    {.name = "ls", .description = "List", .handler = &deep_ls_handler},
+}};
+constexpr std::array<std::string_view, 1> deep_l2_aliases{{"c"}};
+constexpr std::array<petal::command, 1> deep_level2{{
+    {.name = "container",
+     .description = "Manage",
+     .aliases = deep_l2_aliases,
+     .subcommands = deep_level3,
+     .handler = nullptr},
+}};
+constexpr std::array<petal::command, 1> deep_level1{{
+    {.name = "remote",
+     .description = "Remote host",
+     .subcommands = deep_level2,
+     .handler = nullptr},
+}};
+
+struct deep_config {
+  static constexpr std::string_view name = "demo";
+  static constexpr std::array<petal::command, 1> commands = deep_level1;
+};
+
+void test_deep_nesting() {
+  using deep_cli = petal::cli<deep_config>;
+  static_assert(deep_cli::find("remote") != nullptr);
+  static_assert(deep_cli::find_sub(*deep_cli::find("remote"), "c") !=
+                nullptr);
+
+  std::ostringstream out;
+  std::ostringstream err;
+  std::vector<std::string_view> args{"remote", "c", "ls"};
+  CHECK(deep_cli::dispatch(args, out, err) == 31);
+  CHECK(err.str().empty());
+
+  out.str({});
+  err.str({});
+  std::vector<std::string_view> help_path{"help", "remote", "container",
+                                          "ls"};
+  CHECK(deep_cli::dispatch(help_path, out, err) == deep_cli::exit_ok);
+  CHECK(out.str().find("Usage: demo remote container ls") !=
+        std::string::npos);
+
+  out.str({});
+  err.str({});
+  std::vector<std::string_view> bad{"remote", "container", "nope"};
+  CHECK(deep_cli::dispatch(bad, out, err) == deep_cli::exit_usage);
+  CHECK(err.str().find("unknown subcommand") != std::string::npos);
+}
+
 } // namespace
 
 int main() {
@@ -806,6 +931,9 @@ int main() {
   test_nested_subcommands();
   test_version();
   test_unicode_help_width();
+  test_line_buffer_ops();
+  test_text_fallback();
+  test_deep_nesting();
 
   if (failures != 0) {
     std::cerr << failures << " check(s) failed\n";
