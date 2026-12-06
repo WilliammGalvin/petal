@@ -47,6 +47,17 @@ void show(const char *label, const r::theme &palette) {
                      r::text("fg/bg, bright, and modifiers via style")),
                  framed),
           std::cout, opts);
+  r::draw(r::horizontal(r::spacing{2}, r::text("left"),
+                        r::text("right", style{.tm = text_modifier::bold})),
+          std::cout, opts);
+  r::draw(r::repeat(3,
+                    [](std::size_t i) {
+                      return r::text("item " + std::to_string(i));
+                    }),
+          std::cout, opts);
+  r::draw(r::align<r::alignment::center>(
+              r::text("centered", style{.tm = text_modifier::bold})),
+          std::cout, opts);
 }
 
 } // namespace

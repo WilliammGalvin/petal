@@ -47,7 +47,7 @@ public:
 
     if (_opts.label.empty()) {
       detail::write_with_style(out, accent,
-                               detail::fill_with(_opts.fill, width));
+                               detail::fill_with(_opts.fill, width), ctx.color);
       out << '\n';
       return;
     }
@@ -67,10 +67,10 @@ public:
     const std::size_t right = free > left ? free - left : 0;
 
     detail::write_with_style(out, accent,
-                             detail::fill_with(_opts.fill, left));
+                             detail::fill_with(_opts.fill, left), ctx.color);
     out << tag;
     detail::write_with_style(out, accent,
-                             detail::fill_with(_opts.fill, right));
+                             detail::fill_with(_opts.fill, right), ctx.color);
     out << '\n';
   }
 

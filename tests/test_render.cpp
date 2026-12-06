@@ -159,6 +159,37 @@ void test_draw() {
   CHECK(out.str() == "ab\nc\n");
 }
 
+void test_nested_styling() {
+  // Styling rides on the context, so nested nodes keep their color even
+  // though hstack/box render children through intermediate buffers.
+  const r::context colorful{20, r::themes::plain, true};
+  std::ostringstream out;
+  r::horizontal(r::text("A"), r::text("B", style{.fg = color::red}))
+      .render(colorful, out);
+  CHECK(out.str().find("\033[31mB\033[0m") != std::string::npos);
+
+  out.str({});
+  r::box(r::text("hi", style{.fg = color::green})).render(colorful, out);
+  CHECK(out.str().find("\033[32mhi\033[0m") != std::string::npos);
+
+  // render_to_string() targets a string, so it stays plain by default.
+  CHECK(render(r::horizontal(r::text("A"),
+                             r::text("B", style{.fg = color::red})),
+                20) == "AB\n");
+
+  // ...unless color is forced on.
+  const std::string forced = r::render_to_string(
+      r::text("hi", style{.fg = color::green}),
+      {.width = 20, .color = true});
+  CHECK(forced.find("\033[32mhi\033[0m") != std::string::npos);
+
+  // ...or forced off.
+  std::ostringstream plain_out;
+  r::draw(r::text("hi", style{.fg = color::green}), plain_out,
+          {.width = 20, .color = false});
+  CHECK(plain_out.str() == "hi\n");
+}
+
 void test_box() {
   const r::context ctx{10, r::themes::plain};
 
@@ -351,6 +382,7 @@ int main() {
   test_repeat();
   test_custom_node();
   test_draw();
+  test_nested_styling();
   test_box();
   test_rule();
   test_table();

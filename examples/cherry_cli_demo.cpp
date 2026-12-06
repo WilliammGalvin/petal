@@ -1,17 +1,20 @@
 #include <array>
 #include <cctype>
 #include <cstddef>
-#include <iomanip>
 #include <iostream>
 #include <optional>
 #include <petal/output/print.hpp>
 #include <petal/petal.hpp>
+#include <petal/render.hpp>
 #include <petal/ui/bool_input.hpp>
 #include <petal/ui/line_input.hpp>
 #include <petal/ui/multi_input.hpp>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
+
+#include "cherry.cli.hpp"
 
 namespace {
 
@@ -33,24 +36,61 @@ std::optional<color> parse_color(std::string_view name) {
   return std::nullopt;
 }
 
+void uppercase(std::string &text) {
+  for (char &ch : text)
+    ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+}
+
+struct swatch {
+  std::string_view name;
+  color c;
+};
+
+} // namespace
+
+namespace cherry_cli {
+
+using namespace petal;
+namespace r = petal::render;
+
 int cmd_echo(const command_context &ctx) {
   const bool number = ctx.flag("number");
   const bool upper = ctx.flag("upper");
   const auto args = ctx.positionals();
 
-  std::cout << "Arguments (" << args.size() << "):\n";
-  for (std::size_t i = 0; i < args.size(); ++i) {
-    std::string text{args[i]};
-    if (upper) {
-      for (char &ch : text)
-        ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-    }
+  std::vector<std::string> lines;
+  lines.reserve(args.size());
+  for (std::string_view arg : args) {
+    std::string text{arg};
+    if (upper)
+      uppercase(text);
+    lines.push_back(std::move(text));
+  }
 
-    std::cout << "  ";
-    if (number)
-      std::cout << '[' << i << "] ";
+  r::box_options frame;
+  frame.borders = r::border_style::rounded;
+  frame.title = "echo (" + std::to_string(lines.size()) +
+                (lines.size() == 1 ? " arg)" : " args)");
+  frame.title_align = r::alignment::left;
+  frame.accent = style{.fg = color::yellow};
+  frame.pad = r::padding{.left = 1, .right = 1, .top = 0, .bottom = 0};
 
-    std::cout << text << '\n';
+  if (number) {
+    r::table_options grid;
+    grid.header = true;
+    grid.borders = false;
+    grid.header_style = style{.tm = text_modifier::bold};
+    std::vector<std::vector<std::string>> rows{{"#", "argument"}};
+    for (std::size_t i = 0; i < lines.size(); ++i)
+      rows.push_back({std::to_string(i), lines[i]});
+    r::draw(r::box(r::table(rows, grid), frame), std::cout, {});
+  } else {
+    r::draw(r::box(r::repeat(lines.size(),
+                              [&](std::size_t i) {
+                                return r::text(lines[i]);
+                              }),
+                   frame),
+            std::cout, {});
   }
 
   return 0;
@@ -69,10 +109,8 @@ int cmd_greet(const command_context &ctx) {
 
   for (std::string_view name : ctx.positionals()) {
     std::string text{name};
-    if (shout) {
-      for (char &ch : text)
-        ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-    }
+    if (shout)
+      uppercase(text);
 
     std::cout << "Hello, ";
     if (styled)
@@ -86,11 +124,6 @@ int cmd_greet(const command_context &ctx) {
   return 0;
 }
 
-struct swatch {
-  std::string_view name;
-  color c;
-};
-
 int cmd_colors(const command_context &) {
   static constexpr std::array<swatch, 8> swatches{{
       {"black", color::black},
@@ -103,13 +136,34 @@ int cmd_colors(const command_context &) {
       {"white", color::white},
   }};
 
-  for (const auto &[name, c] : swatches)
-    std::cout << std::left << std::setw(9) << name << fg("normal", c) << "  "
-              << fg("bright", c, true) << "  " << bg("  bg  ", c) << ' '
-              << bg("  bright bg  ", c, true) << '\n';
+  r::draw(r::banner("COLORS"), std::cout, {});
 
-  std::cout << '\n'
-            << with_text("bold", text_modifier::bold) << ' '
+  r::rule_options swatch_rule;
+  swatch_rule.label = "swatches";
+  swatch_rule.label_align = r::alignment::center;
+  swatch_rule.accent = style{.fg = color::cyan};
+  r::draw(r::rule(swatch_rule), std::cout, {});
+
+  auto row = [&](std::size_t i) {
+    const auto &[label, c] = swatches[i];
+    std::string name{label};
+    name.append(9 - label.size(), ' ');
+    return r::horizontal(
+        r::spacing{2}, r::text(name),
+        r::text("normal", style{.fg = c}),
+        r::text("bright", style{.fg = c, .bright_fg = true}),
+        r::text("  bg  ", style{.bg = c}),
+        r::text("  bright bg  ", style{.bg = c, .bright_bg = true}));
+  };
+  r::draw(r::repeat(swatches.size(), row), std::cout, {});
+
+  r::rule_options mod_rule;
+  mod_rule.label = "modifiers";
+  mod_rule.label_align = r::alignment::center;
+  mod_rule.accent = style{.fg = color::cyan};
+  r::draw(r::rule(mod_rule), std::cout, {});
+
+  std::cout << with_text("bold", text_modifier::bold) << ' '
             << with_text("dim", text_modifier::dim) << ' '
             << with_text("italic", text_modifier::italic) << ' '
             << with_text("underline", text_modifier::underline) << ' '
@@ -133,114 +187,49 @@ int cmd_init(const command_context &) {
   const std::string name = get_text_input("Project name?", "my-app");
   const bool git = get_bool_input("Initialise a git repository?", true);
 
-  std::cout << "\nname      : " << fg(name, color::green)
-            << "\nlog level : " << fg(levels[level], color::green)
-            << "\ngit       : "
-            << fg(git ? "yes" : "no", git ? color::green : color::yellow)
-            << '\n';
+  r::box_options summary;
+  summary.borders = r::border_style::rounded;
+  summary.title = name.empty() ? "project" : name;
+  summary.title_align = r::alignment::center;
+  summary.accent = style{.fg = color::cyan};
+  r::draw(r::box(r::vertical(
+                     r::horizontal(r::text("name      : "),
+                                   r::text(name, style{.fg = color::green,
+                                                       .tm = text_modifier::bold})),
+                     r::horizontal(r::text("log level : "),
+                                   r::text(std::string{levels[level]},
+                                           style{.fg = color::green})),
+                     r::horizontal(r::text("git       : "),
+                                   r::text(git ? "yes" : "no",
+                                           style{.fg = git ? color::green
+                                                           : color::yellow}))),
+                 summary),
+          std::cout, {});
   return 0;
 }
 
 int cmd_container_ls(const command_context &) {
-  std::cout << "container-1\ncontainer-2\n";
+  r::table_options grid;
+  grid.header = true;
+  grid.borders = true;
+  grid.header_style = style{.tm = text_modifier::bold};
+  grid.accent = style{.fg = color::green};
+  r::draw(r::table({{"NAME", "STATUS"},
+                    {"container-1", "running"},
+                    {"container-2", "running"}},
+                   grid),
+          std::cout, {});
   return 0;
 }
 
-static constexpr std::array<std::string_view, 2> greet_aliases{{"hello", "hi"}};
+} // namespace cherry_cli
 
-static constexpr std::array<option, 3> greet_options{{
-    {.long_name = "shout",
-     .short_name = 's',
-     .description = "Uppercase the greeting",
-     .flags = option_flag::none},
-    {.long_name = "color",
-     .short_name = 'c',
-     .description = "Greeting colour",
-     .value_name = "COLOR",
-     .default_value = "magenta",
-     .flags = option_flag::takes_value},
-    {.long_name = "style",
-     .description = "Style the greeting",
-     .default_value = "true",
-     .flags = option_flag::negatable},
-}};
+static_assert(cherry_cli::app::command_count() == 5);
+static_assert(cherry_cli::app::find("init")->handler ==
+              &cherry_cli::cmd_init);
+static_assert(cherry_cli::app::find("hello") == cherry_cli::app::find("greet"));
+static_assert(cherry_cli::app::find("c") == cherry_cli::app::find("container"));
+static_assert(cherry_cli::app::find("nope") == nullptr);
+static_assert(cherry_cli::app::version() == "1.0.0");
 
-static constexpr std::array<positional, 1> greet_positionals{{
-    {.name = "name",
-     .description = "Person to greet",
-     .required = true,
-     .variadic = true},
-}};
-
-static constexpr std::array<option, 2> echo_options{{
-    {.long_name = "number",
-     .short_name = 'n',
-     .description = "Number the arguments",
-     .flags = option_flag::none},
-    {.long_name = "upper",
-     .short_name = 'u',
-     .description = "Uppercase the arguments",
-     .flags = option_flag::none},
-}};
-
-static constexpr std::array<positional, 1> echo_positionals{{
-    {.name = "arg",
-     .description = "Text to print",
-     .variadic = true},
-}};
-
-static constexpr std::array<std::string_view, 1> container_aliases{{"c"}};
-static constexpr std::array<std::string_view, 1> container_ls_aliases{{"list"}};
-static constexpr std::array<command, 1> container_subs{{
-    {.name = "ls",
-     .description = "List containers",
-     .aliases = container_ls_aliases,
-     .handler = &cmd_container_ls},
-}};
-
-struct demo_cli {
-  static constexpr std::string_view name = "cherry";
-  static constexpr std::string_view version = "1.0.0";
-  static constexpr help_style help{.layout = help_layout::auto_};
-  static constexpr std::array<command, 5> commands{{
-      {.name = "init",
-       .description = "Interactive project setup (prompts)",
-       .handler = &cmd_init},
-
-      {.name = "greet",
-       .description = "Greet people (styled output)",
-       .aliases = greet_aliases,
-       .options = greet_options,
-       .positionals = greet_positionals,
-       .handler = &cmd_greet},
-
-      {.name = "colors",
-       .description = "Show the colour and text-style palette",
-       .handler = &cmd_colors},
-
-      {.name = "echo",
-       .description = "Print the arguments a handler receives",
-       .options = echo_options,
-       .positionals = echo_positionals,
-       .handler = &cmd_echo},
-
-      {.name = "container",
-       .description = "Manage containers",
-       .aliases = container_aliases,
-       .subcommands = container_subs,
-       .handler = nullptr},
-  }};
-};
-
-using app = cli<demo_cli>;
-
-static_assert(app::command_count() == 5);
-static_assert(app::find("init")->handler == &cmd_init);
-static_assert(app::find("hello") == app::find("greet"));
-static_assert(app::find("c") == app::find("container"));
-static_assert(app::find("nope") == nullptr);
-static_assert(app::version() == "1.0.0");
-
-} // namespace
-
-int main(int argc, char **argv) { return app::run(argc, argv); }
+int main(int argc, char **argv) { return cherry_cli::run(argc, argv); }

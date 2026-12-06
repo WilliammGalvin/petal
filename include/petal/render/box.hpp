@@ -67,7 +67,7 @@ public:
 
   size measure(const context &ctx) const {
     const std::size_t inner = _inner_width(ctx.width);
-    const context child_ctx{inner, ctx.palette};
+    const context child_ctx{inner, ctx.palette, ctx.color};
     const size child_size = _child.measure(child_ctx);
     const std::size_t content =
         std::max(child_size.width, _title_width());
@@ -82,7 +82,7 @@ public:
                                               : _opts.accent;
 
     const std::size_t inner = _inner_width(ctx.width);
-    const context child_ctx{inner, ctx.palette};
+    const context child_ctx{inner, ctx.palette, ctx.color};
     std::ostringstream buffer;
     _child.render(child_ctx, buffer);
     std::vector<std::string> lines = detail::split_output(buffer.str());
@@ -98,27 +98,27 @@ public:
         std::min(content_width + _opts.pad.left + _opts.pad.right, room);
 
     const auto edge = [&](std::string_view glyph) {
-      detail::write_with_style(out, border, glyph);
+      detail::write_with_style(out, border, glyph, ctx.color);
     };
     const auto horizontal = [&](std::size_t count) {
       detail::write_with_style(
-          out, border, detail::fill_with(glyphs.horizontal, count));
+          out, border, detail::fill_with(glyphs.horizontal, count), ctx.color);
     };
 
     // Top edge, with the title embedded when present.
     edge(glyphs.top_left);
-    _render_title(out, glyphs, border, inner_width);
+    _render_title(out, glyphs, border, inner_width, ctx.color);
     edge(glyphs.top_right);
     out << '\n';
 
     for (std::size_t i = 0; i < _opts.pad.top; ++i)
-      _render_blank(out, glyphs, border, inner_width);
+      _render_blank(out, glyphs, border, inner_width, ctx.color);
 
     for (const std::string &line : lines)
-      _render_content(out, glyphs, border, line, inner_width);
+      _render_content(out, glyphs, border, line, inner_width, ctx.color);
 
     for (std::size_t i = 0; i < _opts.pad.bottom; ++i)
-      _render_blank(out, glyphs, border, inner_width);
+      _render_blank(out, glyphs, border, inner_width, ctx.color);
 
     edge(glyphs.bottom_left);
     horizontal(inner_width);
@@ -144,10 +144,11 @@ private:
   }
 
   void _render_title(std::ostream &out, const border_glyphs &glyphs,
-                     const style &border, std::size_t inner_width) const {
+                     const style &border, std::size_t inner_width,
+                     bool color) const {
     if (_opts.title.empty()) {
       detail::write_with_style(
-          out, border, detail::fill_with(glyphs.horizontal, inner_width));
+          out, border, detail::fill_with(glyphs.horizontal, inner_width), color);
       return;
     }
 
@@ -172,31 +173,32 @@ private:
     const std::size_t right = free > left ? free - left : 0;
 
     detail::write_with_style(out, border,
-                             detail::fill_with(glyphs.horizontal, left));
+                             detail::fill_with(glyphs.horizontal, left), color);
     out << tag;
     detail::write_with_style(out, border,
-                             detail::fill_with(glyphs.horizontal, right));
+                             detail::fill_with(glyphs.horizontal, right), color);
   }
 
   void _render_blank(std::ostream &out, const border_glyphs &glyphs,
-                     const style &border, std::size_t inner_width) const {
-    detail::write_with_style(out, border, glyphs.vertical);
+                     const style &border, std::size_t inner_width,
+                     bool color) const {
+    detail::write_with_style(out, border, glyphs.vertical, color);
     out << std::string(inner_width, ' ');
-    detail::write_with_style(out, border, glyphs.vertical);
+    detail::write_with_style(out, border, glyphs.vertical, color);
     out << '\n';
   }
 
   void _render_content(std::ostream &out, const border_glyphs &glyphs,
                        const style &border, std::string_view line,
-                       std::size_t inner_width) const {
+                       std::size_t inner_width, bool color) const {
     const std::size_t chrome = _opts.pad.left + _opts.pad.right;
     const std::size_t area = inner_width > chrome ? inner_width - chrome : 0;
     const std::size_t seen = display_width(line);
-    detail::write_with_style(out, border, glyphs.vertical);
+    detail::write_with_style(out, border, glyphs.vertical, color);
     out << std::string(_opts.pad.left, ' ') << line
         << std::string(area > seen ? area - seen : 0, ' ')
         << std::string(_opts.pad.right, ' ');
-    detail::write_with_style(out, border, glyphs.vertical);
+    detail::write_with_style(out, border, glyphs.vertical, color);
     out << '\n';
   }
 

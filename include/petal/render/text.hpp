@@ -36,7 +36,7 @@ public:
     const std::vector<std::string> lines =
         detail::wrap_text(_value, detail::usable_width(ctx.width));
     const bool styled =
-        !_style.plain() && petal::detail::colors_enabled_for(out);
+        !_style.plain() && ctx.color;
 
     for (const std::string &line : lines) {
       if (styled) {

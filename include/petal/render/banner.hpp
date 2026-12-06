@@ -174,7 +174,7 @@ public:
     const style accent =
         _opts.accent.plain() ? ctx.palette.heading : _opts.accent;
     const bool styled =
-        !accent.plain() && petal::detail::colors_enabled_for(out);
+        !accent.plain() && ctx.color;
 
     for (const std::string &line : _wrapped(ctx.width)) {
       for (const std::string &row : _line_rows(line)) {

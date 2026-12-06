@@ -1,0 +1,95 @@
+name: Release
+
+# Cut a release by pushing a version tag from main:
+#   git checkout main && git merge develop && git tag vX.Y.Z && git push origin main vX.Y.Z
+# Each tag build produces per-OS `petal` binaries and publishes them on the
+# GitHub release from which the docs' install instructions download.
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.asset }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            asset: petal-linux-x86_64
+          - os: macos-latest
+            asset: petal-macos-arm64
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout dotorchard
+        run: >
+          git clone --depth 1 --branch v2.0.0
+          https://github.com/WilliammGalvin/dotorchard.git ../dotorchard
+
+      - name: Configure
+        run: >
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=Release
+          -DPETAL_BUILD_CODEGEN=ON
+          -DORCHARD_DOT_SOURCE_DIR="$GITHUB_WORKSPACE/../dotorchard"
+          -DPETAL_WARNINGS_AS_ERRORS=ON
+
+      - name: Build petal
+        run: cmake --build build --config Release --target petal-cli --parallel
+
+      - name: Smoke test
+        run: |
+          test "$(./build/tools/petal version)" = "petal ${GITHUB_REF_NAME#v}"
+          ./build/tools/petal gen --help
+
+      - name: Stage asset
+        run: cp build/tools/petal "${{ matrix.asset }}"
+
+      - name: Upload asset
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: assets/*
+          generate_release_notes: true
+          body: |
+            Prebuilt `petal` developer CLI — no build step needed. Pick the
+            asset for your OS, make it executable, and put it on your `PATH`:
+
+            ```bash
+            # Linux (x86_64)
+            curl -L -o petal https://github.com/WilliammGalvin/petal/releases/latest/download/petal-linux-x86_64
+            # macOS (Apple Silicon)
+            curl -L -o petal https://github.com/WilliammGalvin/petal/releases/latest/download/petal-macos-arm64
+
+            chmod +x petal
+            sudo mv petal /usr/local/bin/petal
+            petal version
+            ```
+
+            Then `petal gen my_app.cli.orchard -o my_app.cli.hpp` to generate
+            a CLI, or build everything (library, demos, tests) from source —
+            see the docs.

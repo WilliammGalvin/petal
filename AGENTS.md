@@ -8,7 +8,8 @@ header-only under `include/petal/`; `src/` holds `petal.cpp` (empty),
 ## Build and verify
 
 ```sh
-cmake -S . -B build        # top-level: Release, examples ON, tests ON
+cmake -S . -B build -DPETAL_BUILD_CODEGEN=ON \
+  -DORCHARD_DOT_SOURCE_DIR=../dotorchard
 cmake --build build -j
 ctest --test-dir build --output-on-failure
 ./build/examples/cherry_cli_demo help
@@ -21,6 +22,9 @@ ctest --test-dir build --output-on-failure
   TTY when touching the UI code.
 - CI is `.github/workflows/ci.yml`: Ubuntu GCC/Clang with warnings-as-errors,
   macOS AppleClang, and a Linux codegen job that clones dotorchard v2.0.0.
+  Releases ship prebuilt `petal` binaries via
+  `.github/workflows/release.yml` (tag `v*` → Linux/macOS `petal` assets
+  on the GitHub release).
   Both jobs install the project and build `tests/consumer` (plus
   `tests/consumer-codegen` in the codegen job). There is no formatter or lint
   config yet; Windows is not in the matrix because the library is POSIX-only.
@@ -172,13 +176,17 @@ ctest --test-dir build --output-on-failure
   (vertical/horizontal help rendering on top of render-core width primitives).
 - `include/petal/render/` — rendering core: `text`, stacks, alignment,
   padding, repetition, `box`/`rule`/`table`/`banner`, themes, and
-  `draw`/`render_to_string` with CJK/emoji-aware widths.
+  `draw`/`render_to_string` with CJK/emoji-aware widths. Color rides
+  on `render::context` (set once in `draw()` from the stream or an
+  explicit `render_options::color` override), so nested nodes keep
+  their styling through intermediate buffers.
 - `include/petal/ui/` — interactive prompts (`line_input` /
   `get_text_input`, `multi_input`, `get_bool_input`, `dialog_index` /
   `handle_key`) layered on `console_input`.
-- `examples/cherry_cli_demo.cpp` (aliases, `container ls` nesting, `version`),
+- `examples/cherry_cli_demo.cpp` + `examples/cherry.cli.orchard` (aliases, `container ls` nesting, `version`; CLI generated with `petal gen`),
   `examples/render_demo.cpp`, and `examples/format_demo.cpp` — canonical
-  usage. `examples/codegen/` shows a generated CLI.
+  usage. `examples/format_demo.cpp` stays hand-written on purpose: it is
+  the in-tree counterpart showing manual constexpr specs.
 - `tools/petal.cpp` — the `petal` developer CLI (petal-based; `gen`
   subcommand). `tools/gen_action.cpp` — shared generator core used by both
   `petal gen` and the legacy `tools/petal_gen.cpp` wrapper.

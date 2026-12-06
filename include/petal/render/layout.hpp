@@ -67,7 +67,7 @@ public:
     const std::size_t inner_width =
         ctx.width > horizontal ? ctx.width - horizontal : 1;
 
-    const context inner{inner_width, ctx.palette};
+    const context inner{inner_width, ctx.palette, ctx.color};
     const size child_size = _child.measure(inner);
     const std::size_t width =
         std::min(ctx.width, child_size.width + horizontal);
@@ -81,7 +81,7 @@ public:
         ctx.width > horizontal ? ctx.width - horizontal : 1;
     const std::size_t block_width = measure(ctx).width;
 
-    const context inner{inner_width, ctx.palette};
+    const context inner{inner_width, ctx.palette, ctx.color};
     std::ostringstream buffer;
     _child.render(inner, buffer);
 

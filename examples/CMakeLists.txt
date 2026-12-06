@@ -1,12 +1,15 @@
-add_executable(cherry_cli_demo cherry_cli_demo.cpp)
-target_link_libraries(cherry_cli_demo PRIVATE petal::petal)
-
 add_executable(render_demo render_demo.cpp)
 target_link_libraries(render_demo PRIVATE petal::petal)
 
 add_executable(format_demo format_demo.cpp)
 target_link_libraries(format_demo PRIVATE petal::petal)
 
+# The cherry demo is declared in cherry.cli.orchard and generated with
+# petal gen, so it builds with the codegen tooling. format_demo stays
+# hand-written on purpose: it is the in-tree counterpart showing manual
+# constexpr specs (see "Declaring a CLI by hand" in the docs).
 if(TARGET petal-cli OR TARGET petal-gen)
-  add_subdirectory(codegen)
+  add_executable(cherry_cli_demo cherry_cli_demo.cpp)
+  petal_add_cli(cherry_cli_demo SPEC cherry.cli.orchard)
+  target_link_libraries(cherry_cli_demo PRIVATE petal::petal)
 endif()

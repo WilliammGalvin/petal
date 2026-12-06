@@ -89,7 +89,7 @@ public:
     std::apply(
         [&](const auto &...children) {
           const auto add = [&](const auto &child) {
-            const context child_ctx{widths[index++], ctx.palette};
+            const context child_ctx{widths[index++], ctx.palette, ctx.color};
             height = std::max(height, child.measure(child_ctx).height);
           };
           (add(children), ...);
@@ -108,7 +108,7 @@ public:
     std::apply(
         [&](const auto &...children) {
           const auto add = [&](const auto &child) {
-            const context child_ctx{widths[index++], ctx.palette};
+            const context child_ctx{widths[index++], ctx.palette, ctx.color};
             std::ostringstream buffer;
             child.render(child_ctx, buffer);
             std::vector<std::string> lines =

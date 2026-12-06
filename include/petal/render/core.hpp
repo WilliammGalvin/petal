@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <iterator>
+#include <optional>
 #include <ostream>
 #include <petal/output/print.hpp>
 #include <sstream>
@@ -89,6 +90,11 @@ inline constexpr theme high_contrast{
 struct context {
   std::size_t width;
   const theme &palette;
+  // Whether styled output may carry ANSI color. draw() sets this once from
+  // the destination stream (or an explicit render_options::color override),
+  // so nested nodes keep their styling even though they render through
+  // intermediate buffers. Hand-built contexts default to color-enabled.
+  bool color{true};
 };
 
 template <typename T>
@@ -398,12 +404,14 @@ inline std::string fill_with(std::string_view unit, std::size_t width) {
   return out;
 }
 
-// Writes `chunk` wrapped in `st` when the stream supports color, otherwise
+// Writes `chunk` wrapped in `st` when color is enabled, otherwise
 // writes it plain. Lets bordered nodes (box, rule, table) tint only their
 // decoration characters while leaving content styling to the child node.
+// The 3-argument overload sniffs the stream directly; render nodes pass
+// the context decision so styling survives intermediate buffers.
 inline void write_with_style(std::ostream &out, const style &st,
-                             std::string_view chunk) {
-  if (!st.plain() && petal::detail::colors_enabled_for(out)) {
+                             std::string_view chunk, bool color) {
+  if (!st.plain() && color) {
     petal::detail::write_style(out, st);
     out << chunk << ansi::reset;
   } else {
@@ -411,11 +419,21 @@ inline void write_with_style(std::ostream &out, const style &st,
   }
 }
 
+inline void write_with_style(std::ostream &out, const style &st,
+                             std::string_view chunk) {
+  const bool color = petal::detail::colors_enabled_for(out);
+  write_with_style(out, st, chunk, color);
+}
+
 } // namespace detail
 
 struct render_options {
   std::size_t width{0};
   const theme *palette{&themes::plain};
+  // Color override: nullopt auto-detects from the stream (TTY and no
+  // NO_COLOR). Set explicitly to force color on (e.g. piped previews) or
+  // off regardless of the destination.
+  std::optional<bool> color;
 };
 
 template <renderable Node>
@@ -425,8 +443,10 @@ void draw(const Node &node, std::ostream &out = std::cout,
       opts.width != 0 ? opts.width : detail::detected_width();
   const theme &palette =
       opts.palette != nullptr ? *opts.palette : themes::plain;
+  const bool color =
+      opts.color.value_or(petal::detail::colors_enabled_for(out));
 
-  const context ctx{width, palette};
+  const context ctx{width, palette, color};
   node.render(ctx, out);
 }
 

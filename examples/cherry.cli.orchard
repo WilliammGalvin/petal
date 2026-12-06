@@ -1,18 +1,20 @@
 @cli
 name = "cherry";
-namespace = "cherry";
-description = "Code-generated cherry CLI";
+description = "Pretty cherry CLI demo";
 version = "1.0.0";
 
 help {
   layout = "auto";
-  show_defaults = true;
 }
 
 commands = [
   {
+    name = "init";
+    description = "Interactive project setup (prompts)";
+  },
+  {
     name = "greet";
-    description = "Greet one or more people";
+    description = "Greet people (styled output)";
     aliases = ["hello", "hi"];
     options = [
       {
@@ -30,7 +32,8 @@ commands = [
       },
       {
         long = "style";
-        description = "Style the output";
+        description = "Style the greeting";
+        default = "true";
         negatable = true;
       },
     ];
@@ -39,6 +42,33 @@ commands = [
         name = "name";
         description = "Person to greet";
         required = true;
+        variadic = true;
+      },
+    ];
+  },
+  {
+    name = "colors";
+    description = "Show the colour and text-style palette";
+  },
+  {
+    name = "echo";
+    description = "Print the arguments a handler receives";
+    options = [
+      {
+        long = "number";
+        short = "n";
+        description = "Number the arguments";
+      },
+      {
+        long = "upper";
+        short = "u";
+        description = "Uppercase the arguments";
+      },
+    ];
+    positionals = [
+      {
+        name = "arg";
+        description = "Text to print";
         variadic = true;
       },
     ];

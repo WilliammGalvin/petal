@@ -73,19 +73,19 @@ public:
         _opts.accent.plain() ? ctx.palette.border : _opts.accent;
 
     if (_opts.borders)
-      _render_edge(out, border, planned, "┌", "┬", "┐");
+      _render_edge(out, ctx.color, border, planned, "┌", "┬", "┐");
 
     for (std::size_t r = 0; r < _rows.size(); ++r) {
       _render_row(out, ctx, border, planned, r);
       if (!_opts.borders) {
         if (_opts.header && r == 0 && _rows.size() > 1)
-          _render_plain_underline(out, border, planned.width);
+          _render_plain_underline(out, ctx.color, border, planned.width);
         continue;
       }
       if (r + 1 == _rows.size()) {
-        _render_edge(out, border, planned, "└", "┴", "┘");
+        _render_edge(out, ctx.color, border, planned, "└", "┴", "┘");
       } else {
-        _render_edge(out, border, planned, "├", "┼", "┤");
+        _render_edge(out, ctx.color, border, planned, "├", "┼", "┤");
       }
     }
   }
@@ -263,25 +263,27 @@ private:
            std::string(free - left, ' ');
   }
 
-  void _render_edge(std::ostream &out, const style &border,
+  void _render_edge(std::ostream &out, bool color, const style &border,
                     const layout &planned, std::string_view left,
                     std::string_view joint, std::string_view right) const {
-    detail::write_with_style(out, border, left);
+    detail::write_with_style(out, border, left, color);
     for (std::size_t c = 0; c < planned.widths.size(); ++c) {
       if (c > 0)
-        detail::write_with_style(out, border, joint);
+        detail::write_with_style(out, border, joint, color);
       detail::write_with_style(
           out, border,
           detail::fill_with("─",
-                            planned.widths[c] + 2 * _opts.cell_pad));
+                            planned.widths[c] + 2 * _opts.cell_pad),
+          color);
     }
-    detail::write_with_style(out, border, right);
+    detail::write_with_style(out, border, right, color);
     out << '\n';
   }
 
-  void _render_plain_underline(std::ostream &out, const style &border,
+  void _render_plain_underline(std::ostream &out, bool color,
+                               const style &border,
                                std::size_t width) const {
-    detail::write_with_style(out, border, detail::fill_with("─", width));
+    detail::write_with_style(out, border, detail::fill_with("─", width), color);
     out << '\n';
   }
 
@@ -289,16 +291,16 @@ private:
                    const layout &planned, std::size_t row) const {
     const bool headed =
         _opts.header && row == 0 &&
-        petal::detail::colors_enabled_for(out) && !_opts.header_style.plain();
+        ctx.color && !_opts.header_style.plain();
     const std::string pad(_opts.borders ? _opts.cell_pad : 0, ' ');
     const std::string_view gap = _opts.borders ? "│" : "  ";
 
     for (std::size_t line = 0; line < planned.heights[row]; ++line) {
       if (_opts.borders)
-        detail::write_with_style(out, border, "│");
+        detail::write_with_style(out, border, "│", ctx.color);
       for (std::size_t c = 0; c < planned.widths.size(); ++c) {
         if (c > 0)
-          detail::write_with_style(out, border, gap);
+          detail::write_with_style(out, border, gap, ctx.color);
         const std::string_view cell =
             line < planned.cells[row][c].size()
                 ? std::string_view{planned.cells[row][c][line]}
@@ -307,16 +309,15 @@ private:
             _justify(cell, planned.widths[c], _column_align(c));
         out << pad;
         if (headed)
-          detail::write_with_style(out, _opts.header_style, justified);
+          detail::write_with_style(out, _opts.header_style, justified, ctx.color);
         else
           out << justified;
         out << pad;
       }
       if (_opts.borders)
-        detail::write_with_style(out, border, "│");
+        detail::write_with_style(out, border, "│", ctx.color);
       out << '\n';
     }
-    (void)ctx;
   }
 
   std::vector<std::vector<std::string>> _rows;
