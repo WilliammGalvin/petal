@@ -68,9 +68,11 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Checkout dotorchard
-        run: >
-          git clone --depth 1 --branch v2.0.0
-          https://github.com/WilliammGalvin/dotorchard.git ../dotorchard
+        # Pinned to the verified flat-schema (v2.0.0) revision: upstream has
+        # no v2.0.0 branch/tag, and main is the old 1.x schema line.
+        run: |
+          git clone https://github.com/WilliammGalvin/dotorchard.git ../dotorchard
+          git -C ../dotorchard checkout d40f7859840002b55b2077b8a7ce59e380495b00
 
       - name: Configure
         run: >

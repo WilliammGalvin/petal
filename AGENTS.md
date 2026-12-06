@@ -21,7 +21,9 @@ ctest --test-dir build --output-on-failure
   build plus `ctest` plus the demo binaries; exercise `init` manually in a real
   TTY when touching the UI code.
 - CI is `.github/workflows/ci.yml`: Ubuntu GCC/Clang with warnings-as-errors,
-  macOS AppleClang, and a Linux codegen job that clones dotorchard v2.0.0.
+  macOS AppleClang, and a Linux codegen job. Codegen pins dotorchard at the
+  verified flat-schema revision (see the `Checkout dotorchard` step —
+  upstream has no v2.0.0 branch and main is the old schema line).
   Releases ship prebuilt `petal` binaries via
   `.github/workflows/release.yml` (tag `v*` → Linux/macOS `petal` assets
   on the GitHub release).
