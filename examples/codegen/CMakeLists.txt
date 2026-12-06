@@ -1,4 +1,4 @@
-if(NOT TARGET petal-gen)
+if(NOT TARGET petal-cli AND NOT TARGET petal-gen)
   return()
 endif()
 

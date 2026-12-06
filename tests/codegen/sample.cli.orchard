@@ -1,3 +1,4 @@
+@cli
 name = "sample";
 namespace = "sample_cli";
 description = "Generated CLI test";

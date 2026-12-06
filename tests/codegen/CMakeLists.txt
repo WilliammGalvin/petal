@@ -1,5 +1,23 @@
-if(NOT TARGET petal-gen)
+if(NOT TARGET petal-cli AND NOT TARGET petal-gen)
   return()
+endif()
+
+# Smoke coverage for the canonical `petal gen` entry point (petal-based CLI).
+if(TARGET petal-cli)
+  add_test(NAME petal_cli_gen_help
+    COMMAND $<TARGET_FILE:petal-cli> gen --help)
+
+  add_test(NAME petal_cli_version
+    COMMAND $<TARGET_FILE:petal-cli> version)
+  set_tests_properties(petal_cli_version
+    PROPERTIES PASS_REGULAR_EXPRESSION "petal ${PROJECT_VERSION}")
+
+  add_test(NAME petal_cli_rejects_reserved_command
+    COMMAND $<TARGET_FILE:petal-cli> gen
+            ${CMAKE_CURRENT_SOURCE_DIR}/invalid_reserved.cli.orchard
+            -o ${CMAKE_CURRENT_BINARY_DIR}/cli_invalid_reserved.hpp)
+  set_tests_properties(petal_cli_rejects_reserved_command
+    PROPERTIES WILL_FAIL TRUE)
 endif()
 
 add_executable(petal_codegen_tests test_codegen.cpp)
@@ -54,4 +72,18 @@ add_test(NAME petal_codegen_rejects_version_command
           ${CMAKE_CURRENT_SOURCE_DIR}/invalid_version.cli.orchard
           -o ${CMAKE_CURRENT_BINARY_DIR}/invalid_version.hpp)
 set_tests_properties(petal_codegen_rejects_version_command
+  PROPERTIES WILL_FAIL TRUE)
+
+add_test(NAME petal_codegen_rejects_missing_directive
+  COMMAND $<TARGET_FILE:petal-gen>
+          ${CMAKE_CURRENT_SOURCE_DIR}/invalid_nodirective.cli.orchard
+          -o ${CMAKE_CURRENT_BINARY_DIR}/invalid_nodirective.hpp)
+set_tests_properties(petal_codegen_rejects_missing_directive
+  PROPERTIES WILL_FAIL TRUE)
+
+add_test(NAME petal_codegen_rejects_unknown_tag
+  COMMAND $<TARGET_FILE:petal-gen>
+          ${CMAKE_CURRENT_SOURCE_DIR}/invalid_tag.cli.orchard
+          -o ${CMAKE_CURRENT_BINARY_DIR}/invalid_tag.hpp)
+set_tests_properties(petal_codegen_rejects_unknown_tag
   PROPERTIES WILL_FAIL TRUE)

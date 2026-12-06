@@ -1,3 +1,4 @@
+@cli
 name = "cherry";
 namespace = "cherry";
 description = "Code-generated cherry CLI";

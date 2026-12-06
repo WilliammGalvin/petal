@@ -1,3 +1,4 @@
+@cli
 name = "bad";
 namespace = "bad_cli";
 

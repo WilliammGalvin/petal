@@ -19,7 +19,7 @@ option(PETAL_BUILD_TESTS
   "Build the test suite" ${PROJECT_IS_TOP_LEVEL})
 
 option(PETAL_BUILD_CODEGEN
-  "Build petal-gen for .orchard CLI specs" OFF)
+  "Build petal + petal-gen for .orchard CLI specs" OFF)
 
 if(PROJECT_IS_TOP_LEVEL)
   set(CMAKE_CXX_STANDARD_REQUIRED ON)

@@ -1,0 +1,10 @@
+@bogus
+name = "bad";
+namespace = "bad_cli";
+
+commands = [
+  {
+    name = "go";
+    description = "Unknown directive tag, declined by the host resolver";
+  },
+];

@@ -6,8 +6,9 @@ include_guard(GLOBAL)
 #                 [NAMESPACE app])
 #
 # The generated header is added to the target and its directory is added to the
-# target's include path. Requires the petal-gen executable: build petal with
-# -DPETAL_BUILD_CODEGEN=ON, or install petal-gen and put it on PATH.
+# target's include path. Requires the petal executable (`petal gen`): build
+# petal with -DPETAL_BUILD_CODEGEN=ON, or install petal and put it on PATH.
+# A legacy `petal-gen` executable is still accepted as a fallback.
 function(petal_add_cli target)
   cmake_parse_arguments(ARG "" "SPEC;OUTPUT;NAMESPACE" "" ${ARGN})
 
@@ -35,16 +36,23 @@ function(petal_add_cli target)
   get_filename_component(output_dir "${output}" DIRECTORY)
   file(MAKE_DIRECTORY "${output_dir}")
 
-  if(TARGET petal-gen)
+  if(TARGET petal-cli)
+    set(generator "$<TARGET_FILE:petal-cli>")
+    set(generator_dep petal-cli)
+    set(generator_subcommand gen)
+  elseif(TARGET petal-gen)
     set(generator "$<TARGET_FILE:petal-gen>")
     set(generator_dep petal-gen)
+    set(generator_subcommand "")
   else()
     set(generator_hints "")
     if(DEFINED petal_DIR)
       set(probe_dir "${petal_DIR}")
       foreach(step RANGE 1 6)
         get_filename_component(probe_dir "${probe_dir}" DIRECTORY)
-        if(EXISTS "${probe_dir}/bin/petal-gen"
+        if(EXISTS "${probe_dir}/bin/petal"
+           OR EXISTS "${probe_dir}/bin/petal.exe"
+           OR EXISTS "${probe_dir}/bin/petal-gen"
            OR EXISTS "${probe_dir}/bin/petal-gen.exe")
           list(APPEND generator_hints "${probe_dir}/bin")
           break()
@@ -52,17 +60,29 @@ function(petal_add_cli target)
       endforeach()
     endif()
 
-    find_program(PETAL_GEN_EXECUTABLE NAMES petal-gen HINTS ${generator_hints})
-    if(NOT PETAL_GEN_EXECUTABLE)
-      message(FATAL_ERROR
-        "petal_add_cli: petal-gen not found. Build petal with "
-        "-DPETAL_BUILD_CODEGEN=ON or add petal-gen to PATH.")
+    find_program(PETAL_EXECUTABLE NAMES petal HINTS ${generator_hints})
+    if(PETAL_EXECUTABLE)
+      set(generator "${PETAL_EXECUTABLE}")
+      set(generator_dep "")
+      set(generator_subcommand gen)
+    else()
+      find_program(PETAL_GEN_EXECUTABLE NAMES petal-gen HINTS ${generator_hints})
+      if(NOT PETAL_GEN_EXECUTABLE)
+        message(FATAL_ERROR
+          "petal_add_cli: neither petal nor petal-gen found. Build petal with "
+          "-DPETAL_BUILD_CODEGEN=ON or add the install bin dir to PATH.")
+      endif()
+      set(generator "${PETAL_GEN_EXECUTABLE}")
+      set(generator_dep "")
+      set(generator_subcommand "")
     endif()
-    set(generator "${PETAL_GEN_EXECUTABLE}")
-    set(generator_dep "")
   endif()
 
-  set(generator_args "${spec}" -o "${output}")
+  if(generator_subcommand)
+    set(generator_args ${generator_subcommand} "${spec}" -o "${output}")
+  else()
+    set(generator_args "${spec}" -o "${output}")
+  endif()
   if(ARG_NAMESPACE)
     list(APPEND generator_args --namespace "${ARG_NAMESPACE}")
   endif()
@@ -74,8 +94,8 @@ function(petal_add_cli target)
     COMMENT "Generating CLI header ${output}"
     VERBATIM)
 
-  if(TARGET petal-gen)
-    add_dependencies(${target} petal-gen)
+  if(generator_dep)
+    add_dependencies(${target} ${generator_dep})
   endif()
 
   target_sources(${target} PRIVATE "${output}")

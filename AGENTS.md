@@ -114,10 +114,13 @@ ctest --test-dir build --output-on-failure
 
 ## Code generator
 
-- `tools/petal_gen.cpp` builds `petal-gen`, which reads an `.orchard` CLI spec
-  and emits a C++ header. It is enabled by `PETAL_BUILD_CODEGEN` (OFF by
-  default) and requires dotorchard (`ORCHARD_DOT_SOURCE_DIR` or
-  `find_package(orchard-dot CONFIG)`).
+- `tools/petal.cpp` builds the `petal` developer CLI (petal-based:
+  `gen` subcommand with `--output`/`--namespace` and a required `spec`
+  positional), and `tools/petal_gen.cpp` keeps the legacy `petal-gen`
+  wrapper. Both share the core in `tools/gen_action.cpp`
+  (`petal_tooling::run_gen`), which reads an `.orchard` CLI spec and emits
+  a C++ header. Enabled by `PETAL_BUILD_CODEGEN` (OFF by default); requires
+  dotorchard (`ORCHARD_DOT_SOURCE_DIR` or `find_package(orchard-dot CONFIG)`).
 - The spec format uses lists of tables: top-level `name`, optional
   `namespace`/`description`/`help`/`version`, and a `commands` list. Each
   command has `name`, optional `description`/`handler`/`usage`/`epilog`/
@@ -125,10 +128,17 @@ ctest --test-dir build --output-on-failure
   shape, recursive), and optional `options` and `positionals` lists. Option
   keys: `long`, `short`, `description`, `value_name`, `default`,
   `takes_value`, `repeatable`, `counted`, `negatable`, `required`, `hidden`.
-- The generator embeds an Orchard schema, validates the document, then mirrors
-  petal's semantic rules (reserved names incl. `help`/`version`/`-h`/`-V`,
-  command/alias uniqueness per level, flag combinations, positional ordering,
-  no positionals on branching nodes) with source-located diagnostics.
+- Spec files must start with `@cli`, which selects petal's embedded CLI
+  schema through dotorchard's `custom_directive_resolver` hook. The shared
+  core loads specs with the single `load()` pipeline (parse, defaults,
+  validate), then enforces the `@cli` directive itself so `@no-schema`,
+  `@schema`-to-elsewhere, or sibling-schema loads can never generate from
+  an unchecked document. Missing directive fails closed
+  (`missing_schema`); unknown tags fail with `unresolved_directive`.
+- The generator mirrors petal's semantic rules (reserved names incl.
+  `help`/`version`/`-h`/`-V`, command/alias uniqueness per level, flag
+  combinations, positional ordering, no positionals on branching nodes)
+  with source-located diagnostics.
 - Generated headers contain option/positional/alias/subcommand arrays, a
   `config` struct (with `version` when set), an `app` alias, handler
   declarations, and `namespace::run(argc, argv)`. Handler names default to
@@ -137,13 +147,15 @@ ctest --test-dir build --output-on-failure
   `<sanitized name>_cli`. Negatable options default to `true` unless `default`
   is set.
 - `cmake/PetalCodegen.cmake` provides `petal_add_cli(target SPEC ...)`, which
-  runs the generator, adds the header to the target, and adds its directory to
-  the include path. `PETAL_INSTALL` installs `petal-gen` and the helper;
+  runs the generator (`petal gen`, falling back to legacy `petal-gen`),
+  adds the header to the target, and adds its directory to the include
+  path. `PETAL_INSTALL` installs `petal`, `petal-gen`, and the helper;
   `petal-config.cmake` includes the helper.
-- Codegen tests live in `tests/codegen/`; they are skipped when `petal-gen` is
-  not built. Invalid specs are tested through CTest `WILL_FAIL` cases
+- Codegen tests live in `tests/codegen/`; they are skipped when neither
+  `petal` nor `petal-gen` is built. Invalid specs are tested through CTest
+  `WILL_FAIL` cases
   (duplicate options, positional order, reserved names, alias collisions,
-  nested positionals, version command).
+  nested positionals, version command, missing `@cli`, unknown tag).
 
 ## Layout
 
@@ -166,7 +178,9 @@ ctest --test-dir build --output-on-failure
 - `examples/cherry_cli_demo.cpp` (aliases, `container ls` nesting, `version`),
   `examples/render_demo.cpp`, and `examples/format_demo.cpp` — canonical
   usage. `examples/codegen/` shows a generated CLI.
-- `tools/petal_gen.cpp` — the `.orchard` CLI generator.
+- `tools/petal.cpp` — the `petal` developer CLI (petal-based; `gen`
+  subcommand). `tools/gen_action.cpp` — shared generator core used by both
+  `petal gen` and the legacy `tools/petal_gen.cpp` wrapper.
 - `cmake/PetalCodegen.cmake` — `petal_add_cli` CMake helper.
 - `tests/consumer/` and `tests/consumer-codegen/` — standalone installed-package
   smoke tests used by CI.
@@ -188,7 +202,8 @@ ctest --test-dir build --output-on-failure
   scriptable input source. `multi_input::get_choice()` returns the starting
   index when stdin is not a TTY.
 - Generated headers must be regenerated when the spec changes; use
-  `petal_add_cli` rather than running `petal-gen` by hand in build rules.
-  `petal-gen` is only installed when `PETAL_BUILD_CODEGEN` was enabled.
+  `petal_add_cli` rather than running `petal gen` (or legacy `petal-gen`)
+  by hand in build rules. `petal` and `petal-gen` are only installed when
+  `PETAL_BUILD_CODEGEN` was enabled.
 - User docs live outside this repo. Do not add `README.md`/`CHANGELOG.md`
   back; `AGENTS.md` stays as the in-repo agent reference.

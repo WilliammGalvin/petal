@@ -1,0 +1,9 @@
+name = "bad";
+namespace = "bad_cli";
+
+commands = [
+  {
+    name = "go";
+    description = "Has no directive, so the CLI schema is never selected";
+  },
+];

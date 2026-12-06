@@ -1,3 +1,4 @@
+@cli
 name = "consumer";
 namespace = "consumer";
 
