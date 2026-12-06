@@ -25,7 +25,7 @@ ctest --test-dir build --output-on-failure
   verified flat-schema revision (see the `Checkout dotorchard` step —
   upstream has no v2.0.0 branch and main is the old schema line).
   Releases ship prebuilt `petal` binaries via
-  `.github/workflows/release.yml` (tag `v*` → Linux/macOS `petal` assets
+  `.github/workflows/release.yml` (tag `v*` → Linux/macOS `petal` assets plus a README.md
   on the GitHub release).
   Both jobs install the project and build `tests/consumer` (plus
   `tests/consumer-codegen` in the codegen job). There is no formatter or lint

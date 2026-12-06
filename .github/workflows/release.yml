@@ -73,10 +73,76 @@ jobs:
           path: assets
           merge-multiple: true
 
+      - name: Write release README
+        # Quoted heredoc: the content is full of backticks, so the
+        # delimiter must stay quoted (no shell expansion in here).
+        run: |
+          cat > README.md <<'PETAL_README_EOF'
+          # petal — pretty CLI library for C++23
+
+          This release ships a prebuilt `petal` developer CLI for Linux
+          (x86_64) and macOS (Apple Silicon) — no compiler or build step needed.
+
+          ## Install
+
+          Download the asset for your OS below, make it executable, and put it
+          on your `PATH`:
+
+          ```bash
+          # Linux (x86_64) — asset: petal-linux-x86_64
+          curl -L -o petal https://github.com/WilliammGalvin/petal/releases/latest/download/petal-linux-x86_64
+          # macOS (Apple Silicon) — asset: petal-macos-arm64
+          curl -L -o petal https://github.com/WilliammGalvin/petal/releases/latest/download/petal-macos-arm64
+
+          chmod +x petal
+          sudo mv petal /usr/local/bin/petal
+          petal version
+          ```
+
+          ## Use it
+
+          Turn an `.orchard` spec into a C++ CLI header:
+
+          ```bash
+          petal gen my_app.cli.orchard -o my_app.cli.hpp
+          petal gen --help
+          ```
+
+          Specs start with `@cli` and support commands, aliases, nested
+          subcommands (`docker container ls` style), options (`--k v`, `--k=v`,
+          `-ov`, `-vvv`, `--no-*`, `--`, repeatable, counted, negatable, required,
+          hidden), positionals, `version`, and vertical/horizontal/auto help
+          layouts. Handler names default to `cmd_<command>`; implement them against
+          `petal::command_context` and forward `main` to the generated `run`.
+
+          The `petal` binary itself is built on petal: `petal --help`,
+          `petal gen --help`, and `petal version` are all generated help.
+
+          ## Building from source
+
+          Requires CMake 3.23+, a C++23 compiler, and a POSIX platform.
+          Codegen additionally needs dotorchard at the pinned flat-schema
+          revision (see `.github/workflows/ci.yml` in the source tree):
+
+          ```bash
+          cmake -S . -B build -DPETAL_BUILD_CODEGEN=ON \
+            -DORCHARD_DOT_SOURCE_DIR=../dotorchard
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+          ```
+
+          The core library has no dependencies beyond the C++ standard library
+          and POSIX. It renders pretty terminal output — boxes, rules, tables,
+          block-letter banners, themes, CJK-aware widths — and ships interactive
+          prompts (line/multi/bool input).
+          PETAL_README_EOF
+
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          files: assets/*
+          files: |
+            assets/*
+            README.md
           generate_release_notes: true
           body: |
             # petal — pretty CLI library for C++23
@@ -95,8 +161,7 @@ jobs:
             nested subcommands (`docker container ls` style), options
             (`--k v`, `--k=v`, `-ov`, `-vvv`, `--no-*`, `--`, repeatable,
             counted, negatable, required, hidden), positionals, `version`,
-            and vertical/horizontal/auto help layouts. Full guide:
-            https://github.com/WilliammGalvin/petal#readme
+            and vertical/horizontal/auto help layouts. The attached README.md asset below is the full guide for this release.
 
             ## Install
 
