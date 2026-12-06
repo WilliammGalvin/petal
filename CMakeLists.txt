@@ -95,6 +95,7 @@ if(PETAL_INSTALL)
 
   install(FILES
         "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
+        "${CMAKE_CURRENT_SOURCE_DIR}/README.md"
         DESTINATION "${CMAKE_INSTALL_DOCDIR}"
     )
 endif()

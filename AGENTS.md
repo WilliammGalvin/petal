@@ -195,9 +195,10 @@ ctest --test-dir build --output-on-failure
 - `cmake/PetalCodegen.cmake` — `petal_add_cli` CMake helper.
 - `tests/consumer/` and `tests/consumer-codegen/` — standalone installed-package
   smoke tests used by CI.
-- User docs (`README.md`, `CHANGELOG.md`) are intentionally external to this
-  repo; do not recreate them here. `AGENTS.md` is the in-repo build/agent
-  reference.
+- `README.md` is the repo front page (install, quickstart, feature
+  overview); full user guides live in the external docs site.
+  `CHANGELOG.md` stays external — do not recreate it here. `AGENTS.md`
+  is the in-repo build/agent reference.
 
 ## Gotchas
 
@@ -216,5 +217,6 @@ ctest --test-dir build --output-on-failure
   `petal_add_cli` rather than running `petal gen` (or legacy `petal-gen`)
   by hand in build rules. `petal` and `petal-gen` are only installed when
   `PETAL_BUILD_CODEGEN` was enabled.
-- User docs live outside this repo. Do not add `README.md`/`CHANGELOG.md`
-  back; `AGENTS.md` stays as the in-repo agent reference.
+- User docs live in the external docs site, except for the repo front
+  page: do not add `CHANGELOG.md` back; `AGENTS.md` stays as the in-repo
+  agent reference.
