@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.23)
 
 project(petal
-    VERSION 1.0.0
+    VERSION 1.1.0
     DESCRIPTION "Pretty CLI library for C++23"
     LANGUAGES CXX
 )

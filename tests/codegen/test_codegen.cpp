@@ -82,6 +82,15 @@ int main() {
   CHECK(sample_cli::app::dispatch(via_alias, out, err) == 7);
   CHECK(capture.shout);
 
+  capture = {};
+  out.str({});
+  err.str({});
+  std::vector<std::string_view> clustered{"greet", "-sn", "Bob", "one"};
+  CHECK(sample_cli::app::dispatch(clustered, out, err) == 7);
+  CHECK(capture.shout);
+  CHECK(capture.name == "Bob");
+  CHECK(capture.who == 1);
+
   out.str({});
   err.str({});
   std::vector<std::string_view> nested{"container", "ls"};

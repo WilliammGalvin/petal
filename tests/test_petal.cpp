@@ -230,6 +230,87 @@ void test_parse_attached_values() {
   CHECK(repeated.context->values("include")[1] == "b");
 }
 
+constexpr std::array<petal::option, 3> cluster_options{{
+    {.long_name = "run", .short_name = 'r', .description = "Run it"},
+    {.long_name = "list", .short_name = 'l', .description = "List it"},
+    {.long_name = "output",
+     .short_name = 'o',
+     .description = "Output file",
+     .value_name = "FILE",
+     .flags = petal::option_flag::takes_value},
+}};
+
+constexpr petal::command cluster_spec{
+    .name = "cluster",
+    .description = "Cluster test",
+    .options = cluster_options,
+    .handler = nullptr,
+};
+
+void test_short_clusters() {
+  // -rl style: two plain flags combine, in either order.
+  auto both = parse_with(cluster_spec, {"-rl"});
+  CHECK(both);
+  CHECK(both.context->flag("run"));
+  CHECK(both.context->flag("list"));
+  CHECK(!both.context->value("output").has_value());
+
+  auto reversed = parse_with(cluster_spec, {"-lr"});
+  CHECK(reversed);
+  CHECK(reversed.context->flag("run"));
+  CHECK(reversed.context->flag("list"));
+
+  auto single = parse_with(cluster_spec, {"-r"});
+  CHECK(single);
+  CHECK(single.context->flag("run"));
+  CHECK(!single.context->flag("list"));
+
+  // A trailing value flag consumes the next argument...
+  auto separate = parse_with(cluster_spec, {"-rlo", "out.txt"});
+  CHECK(separate);
+  CHECK(separate.context->flag("run"));
+  CHECK(separate.context->flag("list"));
+  CHECK(separate.context->value("output").value() == "out.txt");
+
+  // ...an attached value...
+  auto attached = parse_with(cluster_spec, {"-rolout"});
+  CHECK(attached);
+  CHECK(attached.context->flag("run"));
+  CHECK(!attached.context->flag("list"));
+  CHECK(attached.context->value("output").value() == "lout");
+
+  // ...or an = value.
+  auto equals = parse_with(cluster_spec, {"-lo=out.txt"});
+  CHECK(equals);
+  CHECK(equals.context->flag("list"));
+  CHECK(!equals.context->flag("run"));
+  CHECK(equals.context->value("output").value() == "out.txt");
+
+  // Errors inside a cluster report the offending short flag.
+  auto duplicate = parse_with(cluster_spec, {"-rr"});
+  CHECK(!duplicate);
+  CHECK(duplicate.code == petal::parse_error_code::duplicate_option);
+
+  auto unknown = parse_with(cluster_spec, {"-rz"});
+  CHECK(!unknown);
+  CHECK(unknown.code == petal::parse_error_code::unknown_option);
+  CHECK(unknown.message.find("-z") != std::string::npos);
+
+  // Clusters stop being options after `--`.
+  auto terminated = parse_with(cluster_spec, {"--", "-rl"});
+  CHECK(terminated);
+  CHECK(!terminated.context->flag("run"));
+  CHECK(terminated.context->positionals().size() == 1);
+  CHECK(terminated.context->positionals()[0] == "-rl");
+
+  // A counted flag can lead a cluster ending in a value flag.
+  auto counted = parse_with(parse_spec, {"-vo", "o.txt", "in"});
+  CHECK(counted);
+  CHECK(counted.context->count("verbose") == 1);
+  CHECK(counted.context->value("output").value() == "o.txt");
+  CHECK(counted.context->positionals().size() == 1);
+}
+
 void test_parse_terminator_and_positionals() {
   auto interspersed = parse_with(parse_spec, {"in", "-v", "x", "--jobs", "2"});
   CHECK(interspersed);
@@ -919,6 +1000,7 @@ int main() {
   test_parse_values();
   test_parse_defaults();
   test_parse_attached_values();
+  test_short_clusters();
   test_parse_terminator_and_positionals();
   test_parse_errors();
   test_cli_dispatch();
