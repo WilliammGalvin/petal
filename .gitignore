@@ -3,3 +3,6 @@ build-codegen/
 .cache/
 install/
 consumer-build/
+
+# Agent guidance lives on develop only
+/AGENTS.md
