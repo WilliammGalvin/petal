@@ -70,6 +70,14 @@ void remove_signal_handlers() {
 
 } // namespace
 
+std::optional<std::string> environment_variable(std::string_view name) {
+  const std::string key{name};
+  const char *value = std::getenv(key.c_str());
+  if (value == nullptr)
+    return std::nullopt;
+  return std::string{value};
+}
+
 size terminal_size(const std::ostream &stream) {
   size result{80, 24};
 

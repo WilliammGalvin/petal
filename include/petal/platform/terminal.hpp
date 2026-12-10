@@ -18,6 +18,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <iosfwd>
+#include <optional>
+#include <string>
+#include <string_view>
 
 namespace petal::platform {
 
@@ -40,6 +43,12 @@ struct size {
 enum class kind : std::uint8_t { posix, windows };
 
 [[nodiscard]] kind host_kind() noexcept;
+
+// Owning copy of an environment variable, or nullopt when unset. This
+// is the seam's MSVC-safe replacement for std::getenv (deprecated as
+// C4996 there): POSIX reads getenv directly, Windows uses _dupenv_s.
+[[nodiscard]] std::optional<std::string>
+environment_variable(std::string_view name);
 
 // Whether `stream` is attached to a terminal (isatty / console mode).
 [[nodiscard]] bool is_terminal(const std::ostream &stream);

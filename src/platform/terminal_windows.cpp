@@ -19,14 +19,13 @@ namespace {
 
 // Parses an environment size variable; returns true when a value was
 // present with at least `minimum` magnitude. Mirrors the POSIX rules.
-bool env_size(const char *name, std::size_t minimum,
-              std::size_t &value) noexcept {
-  const char *text = std::getenv(name);
-  if (text == nullptr)
+bool env_size(const char *name, std::size_t minimum, std::size_t &value) {
+  const std::optional<std::string> text = environment_variable(name);
+  if (!text.has_value())
     return false;
   char *end = nullptr;
-  const unsigned long parsed = std::strtoul(text, &end, 10);
-  if (end == text || parsed < minimum)
+  const unsigned long parsed = std::strtoul(text->c_str(), &end, 10);
+  if (end == text->c_str() || parsed < minimum)
     return false;
   value = static_cast<std::size_t>(parsed);
   return true;
@@ -63,6 +62,17 @@ struct raw_state {
 raw_state g_raw_state;
 
 } // namespace
+
+std::optional<std::string> environment_variable(std::string_view name) {
+  const std::string key{name};
+  char *buffer = nullptr;
+  std::size_t length = 0;
+  if (_dupenv_s(&buffer, &length, key.c_str()) != 0 || buffer == nullptr)
+    return std::nullopt;
+  std::string result{buffer};
+  std::free(buffer);
+  return result;
+}
 
 size terminal_size(const std::ostream &stream) {
   size result{80, 24};

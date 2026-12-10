@@ -298,11 +298,16 @@ inline std::string color_code(color c, bool background, color_profile profile) {
 }
 
 inline std::optional<std::string_view> getenv_lookup(std::string_view name) {
-  const std::string key{name};
-  const char *value = std::getenv(key.c_str());
-  if (value == nullptr)
+  // The platform seam returns an owning copy (std::getenv is deprecated
+  // on MSVC). The thread_local buffer keeps the returned view valid
+  // until the next lookup, which matches how detection consumes values
+  // (each value is used before the next env_value call).
+  thread_local std::string buffer;
+  std::optional<std::string> value = platform::environment_variable(name);
+  if (!value.has_value())
     return std::nullopt;
-  return std::string_view{value};
+  buffer = std::move(*value);
+  return std::string_view{buffer};
 }
 
 inline std::optional<std::string_view> env_value(const env_lookup &lookup,
