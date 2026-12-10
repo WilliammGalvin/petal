@@ -92,7 +92,7 @@ jobs:
           cmake -S . -B build
           -DCMAKE_BUILD_TYPE=Release
           -DPETAL_BUILD_CODEGEN=ON
-          -DORCHARD_DOT_SOURCE_DIR="$GITHUB_WORKSPACE/../dotorchard"
+          -DORCHARD_DOT_SOURCE_DIR="$env:GITHUB_WORKSPACE/../dotorchard"
           -DPETAL_WARNINGS_AS_ERRORS=ON
 
       - name: Build petal
