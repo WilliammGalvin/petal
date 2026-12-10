@@ -1,6 +1,5 @@
 #include <array>
 #include <cstddef>
-#include <cstdio>
 #include <cstdlib>
 #include <iostream>
 #include <optional>
@@ -11,12 +10,12 @@
 #include <petal/output/text.hpp>
 #include <petal/petal.hpp>
 #include <petal/render.hpp>
-#include <petal/ui/multi_input.hpp>
+#include <petal/ui/bool_input.hpp>
 #include <petal/ui/line_input.hpp>
+#include <petal/ui/multi_input.hpp>
 #include <sstream>
 #include <string>
 #include <string_view>
-#include <unistd.h>
 #include <utility>
 #include <vector>
 
@@ -89,10 +88,11 @@ void test_args_parser() {
 }
 
 void test_style() {
-  const auto bright = petal::fg("x", petal::color::red, true);
-  CHECK(bright.st.fg == petal::color::red);
-  CHECK(bright.st.bright_fg);
-  CHECK(!bright.st.bright_bg);
+  const auto bright =
+      petal::with_style("x", petal::style{.fg = petal::color::bright_red});
+  CHECK(bright.st.fg == petal::color::bright_red);
+  CHECK(bright.st.fg == petal::color::ansi16(9));
+  CHECK(bright.st.bg == petal::color::default_bg);
 
   const auto combined =
       petal::with_text(petal::with_text("x", petal::text_modifier::bold),
@@ -119,8 +119,7 @@ constexpr std::array<petal::option, 6> parse_options{{
      .short_name = 'I',
      .description = "Include path",
      .value_name = "PATH",
-     .flags = petal::option_flag::takes_value |
-              petal::option_flag::repeatable},
+     .flags = petal::option_flag::takes_value | petal::option_flag::repeatable},
     {.long_name = "color",
      .description = "Colour output",
      .default_value = "true",
@@ -364,8 +363,7 @@ void test_parse_errors() {
        .short_name = 'l',
        .description = "Level",
        .value_name = "N",
-       .flags = petal::option_flag::takes_value |
-                petal::option_flag::required},
+       .flags = petal::option_flag::takes_value | petal::option_flag::required},
   }};
   static constexpr petal::command required_spec{
       .name = "req",
@@ -562,8 +560,7 @@ std::size_t max_line_length(const std::string &text) {
 }
 
 void test_help_layouts() {
-  const std::string vertical =
-      command_help(petal::help_layout::vertical, 80);
+  const std::string vertical = command_help(petal::help_layout::vertical, 80);
   CHECK(vertical.find("Usage: demo sample [options] <input>") !=
         std::string::npos);
   CHECK(vertical.find("Arguments:") != std::string::npos);
@@ -583,8 +580,7 @@ void test_help_layouts() {
   CHECK(max_line_length(horizontal) <= 160);
 
   const std::string narrow = command_help(petal::help_layout::horizontal, 40);
-  CHECK(line_containing(narrow, "--alpha").find("--beta") ==
-        std::string::npos);
+  CHECK(line_containing(narrow, "--alpha").find("--beta") == std::string::npos);
   CHECK(max_line_length(narrow) <= 40);
 
   const std::string automatic = command_help(petal::help_layout::auto_, 160);
@@ -625,8 +621,7 @@ void test_help_defaults_and_usage() {
 void test_general_help() {
   std::ostringstream out;
   petal::render_help(out, "demo", go_commands, petal::help_style{}, 80);
-  CHECK(out.str().find("Usage: demo <command> [args...]") !=
-        std::string::npos);
+  CHECK(out.str().find("Usage: demo <command> [args...]") != std::string::npos);
   CHECK(out.str().find("Commands:") != std::string::npos);
   CHECK(out.str().find("go") != std::string::npos);
   CHECK(out.str().find("help") != std::string::npos);
@@ -635,8 +630,8 @@ void test_general_help() {
 // --- Compile-time customization: spec/style/theme/layout are constexpr.
 static_assert(petal::option{.long_name = "jobs"}.long_name == "jobs");
 static_assert(petal::positional{.name = "in", .required = true}.required);
-static_assert(petal::help_style{.layout = petal::help_layout::vertical}.layout ==
-              petal::help_layout::vertical);
+static_assert(petal::help_style{.layout = petal::help_layout::vertical}
+                  .layout == petal::help_layout::vertical);
 static_assert(petal::style{.fg = petal::color::red}.fg == petal::color::red);
 static_assert(petal::render::themes::plain.border.fg ==
               petal::color::default_fg);
@@ -696,29 +691,100 @@ void test_constexpr_customization() {
       .handler = nullptr,
   };
   std::ostringstream usage_out;
-  petal::render_command_help(usage_out, "demo", usage_cmd,
-                             petal::help_style{}, 80);
+  petal::render_command_help(usage_out, "demo", usage_cmd, petal::help_style{},
+                             80);
   CHECK(usage_out.str().find("Usage: demo deploy [--force] <env>") !=
         std::string::npos);
   CHECK(usage_out.str().find("Run `demo help deploy`") != std::string::npos);
 }
 
 void test_prompt_fallback() {
-  const int saved_stdin = dup(STDIN_FILENO);
-  CHECK(saved_stdin >= 0);
-  CHECK(std::freopen("/dev/null", "r", stdin) != nullptr);
-
   static constexpr std::array<std::string_view, 3> choices{"a", "b", "c"};
-  petal::multi_input prompt{"pick", choices, 2};
-  CHECK(prompt.get_choice() == 2);
 
-  if (saved_stdin >= 0) {
-    dup2(saved_stdin, STDIN_FILENO);
-    close(saved_stdin);
+  // Valid indexes, including surrounding whitespace.
+  {
+    std::istringstream in{"0\n"};
+    std::ostringstream out;
+    petal::multi_input prompt{"pick", choices, 2, in, out};
+    CHECK(prompt.get_choice() == 0);
+    // The injected output stream receives the prompt text.
+    CHECK(out.str().find("pick") != std::string::npos);
+    CHECK(out.str().find("a/b/c") != std::string::npos);
+  }
+  {
+    std::istringstream in{" 1 \n"};
+    std::ostringstream out;
+    petal::multi_input prompt{"pick", choices, 2, in, out};
+    CHECK(prompt.get_choice() == 1);
+  }
+
+  // EOF, empty line, invalid text, and out-of-range indexes all fall
+  // back to the starting index.
+  for (const char *input : {"", "\n", "abc\n", "1x\n", "9\n", "-1\n"}) {
+    std::istringstream in{input};
+    std::ostringstream out;
+    petal::multi_input prompt{"pick", choices, 2, in, out};
+    CHECK(prompt.get_choice() == 2);
+  }
+
+  // The streams-after-label overload deduces a custom label type.
+  {
+    struct identity_label {
+      constexpr std::string_view
+      operator()(std::string_view value) const noexcept {
+        return value;
+      }
+    };
+    std::istringstream in{"1\n"};
+    std::ostringstream out;
+    petal::multi_input prompt{"pick", choices, 2, identity_label{}, in, out};
+    CHECK(prompt.get_choice() == 1);
+    CHECK(out.str().find("pick") != std::string::npos);
   }
 }
 
-int alias_handler(const petal::command_context &) { return 11; }
+void test_bool_fallback() {
+  // yes forms (case-insensitive) and the numeric form.
+  for (const char *input : {"y\n", "yes\n", "YES\n", "Yes\n", "1\n"}) {
+    std::istringstream in{input};
+    std::ostringstream out;
+    CHECK(petal::get_bool_input("Continue?", false, in, out));
+  }
+  // no forms (case-insensitive) and the numeric form.
+  for (const char *input : {"n\n", "no\n", "NO\n", "No\n", "0\n"}) {
+    std::istringstream in{input};
+    std::ostringstream out;
+    CHECK(!petal::get_bool_input("Continue?", true, in, out));
+  }
+
+  // EOF, empty line, and unrecognized text fall back to the default.
+  for (const char *input : {"", "\n", "maybe\n"}) {
+    {
+      std::istringstream in{input};
+      std::ostringstream out;
+      CHECK(petal::get_bool_input("Continue?", true, in, out));
+    }
+    {
+      std::istringstream in{input};
+      std::ostringstream out;
+      CHECK(!petal::get_bool_input("Continue?", false, in, out));
+    }
+  }
+
+  // The bool_input class itself takes injected streams, and the
+  // injected output stream receives the prompt text.
+  {
+    std::istringstream in{"yes\n"};
+    std::ostringstream out;
+    petal::bool_input prompt{"Proceed?", false, in, out};
+    CHECK(prompt.get_bool());
+    CHECK(out.str().find("Proceed?") != std::string::npos);
+  }
+}
+
+int alias_handler(const petal::command_context &) {
+  return 11;
+}
 
 constexpr std::array<std::string_view, 2> alias_names{{"hi", "hello"}};
 constexpr std::array<petal::command, 1> alias_commands{{
@@ -753,8 +819,12 @@ void test_aliases() {
   CHECK(help_out.str().find("hi") != std::string::npos);
 }
 
-int nested_ls_handler(const petal::command_context &) { return 21; }
-int nested_branch_handler(const petal::command_context &) { return 22; }
+int nested_ls_handler(const petal::command_context &) {
+  return 21;
+}
+int nested_branch_handler(const petal::command_context &) {
+  return 22;
+}
 
 constexpr std::array<std::string_view, 1> container_aliases{{"c"}};
 constexpr std::array<petal::command, 1> container_subs{{
@@ -807,7 +877,9 @@ void test_nested_subcommands() {
   CHECK(out.str().find("Subcommands:") != std::string::npos);
 }
 
-int version_handler(const petal::command_context &) { return 31; }
+int version_handler(const petal::command_context &) {
+  return 31;
+}
 
 constexpr std::array<petal::command, 1> version_commands{{
     {.name = "go", .description = "Go", .handler = &version_handler},
@@ -851,8 +923,10 @@ void test_unicode_help_width() {
        .description = "日本語テスト",
        .flags = petal::option_flag::takes_value},
   }};
-  static constexpr petal::command cmd{
-      .name = "build", .description = "Build", .options = opts, .handler = nullptr};
+  static constexpr petal::command cmd{.name = "build",
+                                      .description = "Build",
+                                      .options = opts,
+                                      .handler = nullptr};
   std::ostringstream out;
   petal::render_command_help(out, "demo", cmd, petal::help_style{}, 40);
   // CJK counts 2 columns: wrapping must not exceed the requested width.
@@ -881,7 +955,7 @@ void test_line_buffer_ops() {
   CHECK(st.text.size() == 3);
   CHECK(st.cursor == 3);
   CHECK(petal::detail::utf8_encode(st.text) == "a\xE6\x97\xA5"
-                                              "b");
+                                               "b");
 
   CHECK(st.move_left());
   CHECK(st.cursor == 2);
@@ -920,27 +994,65 @@ void test_line_buffer_ops() {
   const std::u32string decoded = petal::detail::utf8_decode(mixed);
   CHECK(decoded.size() == 6); // h, i, space, CJK, U+FFFD, !
   CHECK(decoded[4] == 0xFFFDU);
-  CHECK(petal::detail::utf8_encode(decoded) ==
-        "hi \xE6\x97\xA5\xEF\xBF\xBD!");
+  CHECK(petal::detail::utf8_encode(decoded) == "hi \xE6\x97\xA5\xEF\xBF\xBD!");
 }
 
 void test_text_fallback() {
-  const int saved_stdin = dup(STDIN_FILENO);
-  CHECK(saved_stdin >= 0);
-  CHECK(std::freopen("/dev/null", "r", stdin) != nullptr);
+  // A supplied line is returned as-is.
+  {
+    std::istringstream in{"grace\n"};
+    std::ostringstream out;
+    petal::line_input prompt{"Name?", "ada", in, out};
+    CHECK(prompt.get_line() == "grace");
+    // The injected output stream receives the prompt text.
+    CHECK(out.str().find("Name?") != std::string::npos);
+  }
 
-  petal::line_input prompt{"Name?", "ada"};
-  CHECK(prompt.get_line() == "ada");
-  CHECK(petal::get_text_input("Name?") == "");
-  CHECK(petal::get_text_input("Name?", "bob") == "bob");
+  // EOF before any character yields the default value.
+  {
+    std::istringstream in{""};
+    std::ostringstream out;
+    petal::line_input prompt{"Name?", "ada", in, out};
+    CHECK(prompt.get_line() == "ada");
+  }
+  {
+    std::istringstream in{""};
+    std::ostringstream out;
+    CHECK(petal::get_text_input("Name?", "bob", in, out) == "bob");
+  }
+  {
+    std::istringstream in{""};
+    std::ostringstream out;
+    CHECK(petal::get_text_input("Name?", in, out) == "");
+  }
 
-  if (saved_stdin >= 0) {
-    dup2(saved_stdin, STDIN_FILENO);
-    close(saved_stdin);
+  // An empty line is a line: it returns "" rather than the default.
+  {
+    std::istringstream in{"\n"};
+    std::ostringstream out;
+    petal::line_input prompt{"Name?", "ada", in, out};
+    CHECK(prompt.get_line().empty());
+  }
+
+  // CRLF input has its carriage return stripped, and a final line
+  // without a trailing newline is still returned.
+  {
+    std::istringstream in{"grace\r\n"};
+    std::ostringstream out;
+    petal::line_input prompt{"Name?", "ada", in, out};
+    CHECK(prompt.get_line() == "grace");
+  }
+  {
+    std::istringstream in{"grace"};
+    std::ostringstream out;
+    petal::line_input prompt{"Name?", "ada", in, out};
+    CHECK(prompt.get_line() == "grace");
   }
 }
 
-int deep_ls_handler(const petal::command_context &) { return 31; }
+int deep_ls_handler(const petal::command_context &) {
+  return 31;
+}
 
 constexpr std::array<petal::command, 1> deep_level3{{
     {.name = "ls", .description = "List", .handler = &deep_ls_handler},
@@ -968,8 +1080,7 @@ struct deep_config {
 void test_deep_nesting() {
   using deep_cli = petal::cli<deep_config>;
   static_assert(deep_cli::find("remote") != nullptr);
-  static_assert(deep_cli::find_sub(*deep_cli::find("remote"), "c") !=
-                nullptr);
+  static_assert(deep_cli::find_sub(*deep_cli::find("remote"), "c") != nullptr);
 
   std::ostringstream out;
   std::ostringstream err;
@@ -979,11 +1090,9 @@ void test_deep_nesting() {
 
   out.str({});
   err.str({});
-  std::vector<std::string_view> help_path{"help", "remote", "container",
-                                          "ls"};
+  std::vector<std::string_view> help_path{"help", "remote", "container", "ls"};
   CHECK(deep_cli::dispatch(help_path, out, err) == deep_cli::exit_ok);
-  CHECK(out.str().find("Usage: demo remote container ls") !=
-        std::string::npos);
+  CHECK(out.str().find("Usage: demo remote container ls") != std::string::npos);
 
   out.str({});
   err.str({});
@@ -1009,6 +1118,7 @@ int main() {
   test_general_help();
   test_constexpr_customization();
   test_prompt_fallback();
+  test_bool_fallback();
   test_aliases();
   test_nested_subcommands();
   test_version();

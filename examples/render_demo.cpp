@@ -31,9 +31,20 @@ void show(const char *label, const r::theme &palette) {
   status.header_style = style{.tm = text_modifier::bold};
   status.accent = style{};
   status.cell_pad = 1;
-  r::draw(r::table({{"node", "role"}, {"text", "words"}, {"box", "frame"}},
-                   status),
-          std::cout, opts);
+  r::draw(
+      r::table({{"node", "role"}, {"text", "words"}, {"box", "frame"}}, status),
+      std::cout, opts);
+
+  // Static (non-animated) progress showcase: a heavy-glyph table variant,
+  // a fixed-ratio progress bar, and one fixed spinner frame. Animation
+  // is the caller's job: advance the spinner frame / live_region locally.
+  r::table_options heavy = status;
+  heavy.border = r::border_style::heavy;
+  r::draw(
+      r::table({{"node", "role"}, {"text", "words"}, {"box", "frame"}}, heavy),
+      std::cout, opts);
+  r::draw(r::progress_bar(3, 4, 12, "progress"), std::cout, opts);
+  r::draw(r::spinner({.frame = 2, .label = "static frame"}), std::cout, opts);
 
   r::box_options framed;
   framed.borders = r::border_style::single;
@@ -41,10 +52,9 @@ void show(const char *label, const r::theme &palette) {
   framed.title = "boxed";
   framed.title_align = r::alignment::left;
   framed.accent = style{};
-  r::draw(r::box(r::vertical(
-                     r::text("plain, dark, light, high-contrast themes",
-                             style{.tm = text_modifier::bold}),
-                     r::text("fg/bg, bright, and modifiers via style")),
+  r::draw(r::box(r::vertical(r::text("plain, dark, light, high-contrast themes",
+                                     style{.tm = text_modifier::bold}),
+                             r::text("fg/bg and modifiers via style")),
                  framed),
           std::cout, opts);
   r::draw(r::horizontal(r::spacing{2}, r::text("left"),

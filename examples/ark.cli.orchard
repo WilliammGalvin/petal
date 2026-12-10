@@ -1,0 +1,58 @@
+@cli
+name = "ark";
+description = "Snapshots and restore for the files that matter";
+version = "1.7.0";
+
+help {
+  layout = "vertical";
+}
+
+commands = [
+  {
+    name = "backup";
+    description = "Take a snapshot of the working set";
+    aliases = ["snap"];
+    options = [
+      {
+        long = "dest";
+        short = "d";
+        description = "Destination label";
+        value_name = "DEST";
+        default = "nas";
+        takes_value = true;
+      },
+      {
+        long = "incremental";
+        short = "i";
+        description = "Only copy what changed";
+      },
+    ];
+  },
+  {
+    name = "list";
+    description = "List available snapshots";
+    aliases = ["ls"];
+  },
+  {
+    name = "restore";
+    description = "Restore a snapshot (asks to confirm)";
+    options = [
+      {
+        long = "force";
+        short = "f";
+        description = "Restore without asking";
+      },
+    ];
+    positionals = [
+      {
+        name = "snapshot";
+        description = "Snapshot id, e.g. a3f9c1";
+        required = true;
+      },
+    ];
+  },
+  {
+    name = "verify";
+    description = "Check snapshot integrity";
+  },
+];

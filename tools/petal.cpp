@@ -3,6 +3,7 @@
 // The `petal` developer CLI, built on petal itself:
 //
 //   petal gen <spec.cli.orchard> [-o <output.hpp>] [--namespace <name>]
+//                              [--check | --preview]
 //   petal help [gen] / petal version / petal gen --help
 //
 // `gen` is currently the only subcommand; the legacy `petal-gen`
@@ -30,12 +31,14 @@ int cmd_gen(const command_context &ctx) {
   std::string input{specs.empty() ? std::string_view{} : specs.front()};
   const std::string output{ctx.value("output").value_or("")};
   const std::string ns{ctx.value("namespace").value_or("")};
+  const petal_tooling::gen_options options{.check = ctx.flag("check"),
+                                           .preview = ctx.flag("preview")};
   return petal_tooling::run_gen(std::move(input), std::move(output),
                                 std::move(ns), "petal gen", std::cout,
-                                std::cerr);
+                                std::cerr, options);
 }
 
-static constexpr std::array<option, 2> gen_options{{
+static constexpr std::array<option, 4> gen_options{{
     {.long_name = "output",
      .short_name = 'o',
      .description = "Output header path ('-' for stdout; default: <spec> "
@@ -46,6 +49,13 @@ static constexpr std::array<option, 2> gen_options{{
      .description = "Override the generated C++ namespace",
      .value_name = "NAME",
      .flags = option_flag::takes_value},
+    {.long_name = "check",
+     .description = "Validate the spec only; write no output",
+     .flags = option_flag::none},
+    {.long_name = "preview",
+     .description = "Print the generated header to stdout (mutually "
+                    "exclusive with -o <file>)",
+     .flags = option_flag::none},
 }};
 
 static constexpr std::array<positional, 1> gen_positionals{{
@@ -72,10 +82,19 @@ struct petal_cli {
 using app = cli<petal_cli>;
 
 static_assert(app::command_count() == 1);
+#if defined(__SANITIZE_ADDRESS__)
+// ASan-instrumented statics are not constant-expression addresses, so the
+// pointer-comparing find() asserts below cannot be consteval'd. The name
+// check covers the same ground (find() itself is exercised by the tests).
+static_assert(app::commands()[0].name == "gen");
+#else
 static_assert(app::find("gen") != nullptr);
 static_assert(app::find("nope") == nullptr);
+#endif
 static_assert(app::version() == PETAL_VERSION);
 
 } // namespace
 
-int main(int argc, char **argv) { return app::run(argc, argv); }
+int main(int argc, char **argv) {
+  return app::run(argc, argv);
+}

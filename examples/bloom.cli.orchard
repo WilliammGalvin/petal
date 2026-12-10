@@ -1,0 +1,70 @@
+@cli
+name = "bloom";
+description = "A gentle planner for beds, blooms and watering days";
+version = "0.9.3";
+
+help {
+  layout = "auto";
+}
+
+commands = [
+  {
+    name = "today";
+    description = "Show what needs attention today";
+    aliases = ["now"];
+  },
+  {
+    name = "add";
+    description = "Add a plant to a bed (asks for a note)";
+    options = [
+      {
+        long = "bed";
+        short = "b";
+        description = "Bed to plant in";
+        value_name = "BED";
+        default = "herbs";
+        takes_value = true;
+      },
+      {
+        long = "water";
+        short = "w";
+        description = "Mark as thirsty right away";
+      },
+    ];
+    positionals = [
+      {
+        name = "plant";
+        description = "Plant name";
+        required = true;
+      },
+    ];
+  },
+  {
+    name = "beds";
+    description = "Look after your garden beds";
+    subcommands = [
+      {
+        name = "list";
+        description = "List beds and what is growing in them";
+        aliases = ["ls"];
+        handler = "cmd_beds_list";
+      },
+      {
+        name = "water";
+        description = "Mark the thirsty beds as watered";
+        handler = "cmd_beds_water";
+      },
+    ];
+  },
+  {
+    name = "journal";
+    description = "Read recent garden journal entries";
+    options = [
+      {
+        long = "week";
+        short = "w";
+        description = "Only show this week's entries";
+      },
+    ];
+  },
+];

@@ -1,0 +1,112 @@
+@cli
+name = "forge";
+description = "Deployment pipelines for busy teams";
+version = "2.4.1";
+
+help {
+  layout = "vertical";
+}
+
+commands = [
+  {
+    name = "status";
+    description = "Show service health across the cluster";
+    aliases = ["ps"];
+    options = [
+      {
+        long = "watch";
+        short = "w";
+        description = "Refresh status every few seconds";
+      },
+    ];
+  },
+  {
+    name = "deploy";
+    description = "Deploy a service to an environment";
+    aliases = ["ship"];
+    options = [
+      {
+        long = "tag";
+        short = "t";
+        description = "Container image tag";
+        value_name = "TAG";
+        default = "latest";
+        takes_value = true;
+      },
+      {
+        long = "replicas";
+        short = "r";
+        description = "Replica count";
+        value_name = "N";
+        default = "3";
+        takes_value = true;
+      },
+      {
+        long = "dry-run";
+        description = "Show the plan without applying it";
+      },
+    ];
+    positionals = [
+      {
+        name = "target";
+        description = "Service or service@env to deploy";
+        required = true;
+      },
+    ];
+  },
+  {
+    name = "logs";
+    description = "Stream recent logs for a service";
+    options = [
+      {
+        long = "tail";
+        short = "n";
+        description = "Number of lines to show";
+        value_name = "LINES";
+        default = "20";
+        takes_value = true;
+      },
+      {
+        long = "errors-only";
+        short = "e";
+        description = "Only show error lines";
+      },
+    ];
+    positionals = [
+      {
+        name = "service";
+        description = "Service name";
+        required = true;
+      },
+    ];
+  },
+  {
+    name = "rollback";
+    description = "Roll a service back to a previous release";
+    positionals = [
+      {
+        name = "service";
+        description = "Service name";
+        required = true;
+      },
+    ];
+  },
+  {
+    name = "cluster";
+    description = "Inspect cluster infrastructure";
+    aliases = ["infra"];
+    subcommands = [
+      {
+        name = "nodes";
+        description = "List cluster nodes";
+        aliases = ["hosts"];
+        handler = "cmd_cluster_nodes";
+      },
+      {
+        name = "events";
+        description = "Show recent cluster events";
+        handler = "cmd_cluster_events";
+      },
+    ];
+  },
+];

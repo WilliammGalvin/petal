@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-#include <chrono>
 #include <cstddef>
 #include <iostream>
 #include <petal/input/console_input.hpp>
 #include <petal/output/ansi.hpp>
+#include <petal/platform/terminal.hpp>
 #include <petal/render/core.hpp>
 #include <string>
 #include <string_view>
-#include <thread>
-#include <unistd.h>
 #include <utility>
 
 namespace petal {
@@ -73,8 +71,7 @@ inline std::u32string utf8_decode(std::string_view in) {
       cp = (cp << 6) | static_cast<char32_t>(u & 0x3FU);
     }
 
-    const char32_t shortest =
-        len == 2 ? 0x80U : (len == 3 ? 0x800U : 0x10000U);
+    const char32_t shortest = len == 2 ? 0x80U : (len == 3 ? 0x800U : 0x10000U);
     if (!ok || cp < shortest || cp > 0x10FFFFU ||
         (cp >= 0xD800U && cp <= 0xDFFFU)) {
       out.push_back(0xFFFDU);
@@ -183,9 +180,43 @@ public:
     _state.cursor = _state.text.size();
   }
 
+  // Injected-stream constructor (stage 4, spec §6.5): input is read from
+  // `input` and the prompt is written to `output` instead of the standard
+  // streams. The default constructor above keeps using std::cin/std::cout,
+  // so existing call sites are unchanged.
+  line_input(std::string_view message, std::string_view default_value,
+             std::istream &input, std::ostream &output)
+      : _message(message), _initial(default_value),
+        _state{detail::utf8_decode(default_value), 0}, _input(&input),
+        _output(&output) {
+    _state.cursor = _state.text.size();
+  }
+
+  line_input(std::string_view message, std::istream &input,
+             std::ostream &output)
+      : line_input(message, {}, input, output) {}
+
   [[nodiscard]] std::string get_line() {
-    if (!isatty(STDIN_FILENO))
-      return _initial;
+    std::istream &in = _input_stream();
+    std::ostream &out = _output_stream();
+
+    // Input is not a real TTY stdin (an injected stream, a pipe, or a
+    // file): read one line instead. This replaces the previous behavior
+    // of ignoring piped stdin and immediately returning the default:
+    // piped/file input is now consumed line-by-line, and only EOF before
+    // any character yields the default (an empty line returns "").
+    if (!platform::is_terminal(in)) {
+      out << _message << ' ' << std::flush;
+      std::string line;
+      if (!std::getline(in, line)) {
+        out << '\n';
+        return _initial;
+      }
+      if (!line.empty() && line.back() == '\r')
+        line.pop_back();
+      out << '\n';
+      return line;
+    }
 
     raw_mode guard;
     _draw();
@@ -193,19 +224,23 @@ public:
     key_event ev{};
     while (true) {
       if (!read_event(ev)) {
-        std::this_thread::sleep_for(
-            std::chrono::milliseconds(key_failed_fetch_delay_ms));
+        // read_event() peeks with byte_ready(0); block in the seam until
+        // input is readable instead of sleep-polling. A false return from
+        // the indefinite wait means the wait was interrupted (e.g.
+        // EINTR), so retry. EOF still surfaces as a key::eof event from
+        // read_event(), and Esc semantics are unchanged.
+        (void)platform::byte_ready(-1);
         continue;
       }
 
       switch (ev.k) {
       case key::enter:
-        std::cout << '\n';
+        out << '\n';
         return detail::utf8_encode(_state.text);
 
       case key::escape:
       case key::eof:
-        std::cout << '\n';
+        out << '\n';
         return _initial;
 
       case key::character:
@@ -262,28 +297,53 @@ public:
   }
 
 private:
-  static constexpr std::size_t key_failed_fetch_delay_ms = 10;
-
   std::string_view _message;
   std::string _initial;
   line_state _state;
+  // Null means "use the standard stream", keeping the default
+  // constructors free of non-constant stream references.
+  std::istream *_input{nullptr};
+  std::ostream *_output{nullptr};
+
+  [[nodiscard]] std::istream &_input_stream() const {
+    return _input != nullptr ? *_input : std::cin;
+  }
+
+  [[nodiscard]] std::ostream &_output_stream() const {
+    return _output != nullptr ? *_output : std::cout;
+  }
 
   void _draw() const {
+    std::ostream &out = _output_stream();
     const std::string shown = detail::utf8_encode(_state.text);
-    std::cout << '\r' << ansi::clear_to_eol << _message << ' ' << shown;
+    out << '\r' << ansi::clear_to_eol << _message << ' ' << shown;
     const std::string after =
         detail::utf8_encode(_state.text.substr(_state.cursor));
     const std::size_t back = render::display_width(after);
     if (back > 0)
-      std::cout << ansi::cursor_back(back);
-    std::cout << std::flush;
+      out << ansi::cursor_back(back);
+    out << std::flush;
   }
 };
 
 [[nodiscard]] inline std::string
-get_text_input(std::string_view message,
-               std::string_view default_value = {}) {
+get_text_input(std::string_view message, std::string_view default_value = {}) {
   line_input prompt{message, default_value};
+  return prompt.get_line();
+}
+
+[[nodiscard]] inline std::string get_text_input(std::string_view message,
+                                                std::string_view default_value,
+                                                std::istream &input,
+                                                std::ostream &output) {
+  line_input prompt{message, default_value, input, output};
+  return prompt.get_line();
+}
+
+[[nodiscard]] inline std::string get_text_input(std::string_view message,
+                                                std::istream &input,
+                                                std::ostream &output) {
+  line_input prompt{message, input, output};
   return prompt.get_line();
 }
 

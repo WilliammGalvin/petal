@@ -24,12 +24,18 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <petal/output/color.hpp>
 #include <span>
 #include <string_view>
 #include <type_traits>
 #include <vector>
 
 namespace petal {
+
+namespace render {
+struct theme;
+}
 
 enum class option_flag : std::uint8_t {
   none = 0,
@@ -52,8 +58,8 @@ constexpr option_flag &operator|=(option_flag &lhs, option_flag rhs) noexcept {
 }
 
 inline constexpr bool has_flag(option_flag value, option_flag flag) noexcept {
-  return (static_cast<std::uint8_t>(value) &
-          static_cast<std::uint8_t>(flag)) != 0;
+  return (static_cast<std::uint8_t>(value) & static_cast<std::uint8_t>(flag)) !=
+         0;
 }
 
 struct option {
@@ -80,6 +86,13 @@ struct help_style {
   std::size_t indent{2};
   std::size_t column_gap{2};
   bool show_defaults{true};
+  // Optional theme for colored help: heading/option/description/muted
+  // roles style the corresponding help text. nullptr (the default)
+  // keeps help byte-identical to the unthemed output.
+  const render::theme *palette{nullptr};
+  // Optional profile override for themed help; nullopt auto-detects
+  // from the destination stream (see detect_color()).
+  std::optional<color_profile> profile{};
 };
 
 struct option_state {
