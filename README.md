@@ -6,20 +6,23 @@
 Pretty CLI library for C++23. Declare commands with `constexpr` specs
 — or generate them from `.orchard` files with `petal gen` — render
 beautiful terminal output, and ship interactive prompts. Header-mostly,
-zero core dependencies beyond the standard library and POSIX.
+zero core dependencies beyond the standard library.
 
-Full guides live at **[petal-docs.vercel.app](https://petal-docs.vercel.app)**.
+Full guides live at
+**[petal-docs.williamgalvin.me](https://petal-docs.williamgalvin.me/)**.
 
 ## Install
 
-Grab a prebuilt `petal` binary (Linux x86_64, macOS arm64), make it
-executable, and put it on your `PATH`:
+Grab a prebuilt `petal` binary (Linux x86_64, macOS arm64, Windows x64),
+make it executable, and put it on your `PATH`:
 
 ```bash
 # Linux (x86_64)
 curl -L -o petal https://github.com/WilliammGalvin/petal/releases/latest/download/petal-linux-x86_64
 # macOS (Apple Silicon)
 curl -L -o petal https://github.com/WilliammGalvin/petal/releases/latest/download/petal-macos-arm64
+# Windows (x64, PowerShell)
+curl -L -o petal.exe https://github.com/WilliammGalvin/petal/releases/latest/download/petal-windows-x64.exe
 
 chmod +x petal
 sudo mv petal /usr/local/bin/petal
@@ -27,7 +30,7 @@ petal version
 ```
 
 Or build everything (library, demos, tests) from source — CMake 3.23+,
-a C++23 compiler, and a POSIX platform:
+a C++23 compiler, and a supported platform (Linux, macOS, or Windows):
 
 ```bash
 git clone https://github.com/WilliammGalvin/dotorchard.git ../dotorchard
@@ -79,7 +82,7 @@ int main(int argc, char **argv) { return my_app::run(argc, argv); }
 
 Prefer writing the tables yourself? Everything the generator emits is
 plain `constexpr` — see
-[Declaring a CLI by hand](https://petal-docs.vercel.app/cli-spec/).
+[Declaring a CLI by hand](https://petal-docs.williamgalvin.me/cli-spec/).
 
 ## Features
 
@@ -93,11 +96,11 @@ plain `constexpr` — see
   vertical/horizontal/auto layouts.
 - **Render core** (`petal/render.hpp`) — concept-based layout engine:
   `text`, stacks, `align`, `pad`, `repeat`, `box`, `rule`, `table`,
-  `banner`, themes, CJK/emoji-aware widths, and color that survives
-  nesting (force it with `render_options::color`).
+  `banner`, themes, CJK/emoji-aware widths, and color profiles that
+  survive nesting (force one with `render_options::profile`).
 - **Interactive prompts** — free-text `line_input`/`get_text_input`,
-  `multi_input` choices, and `get_bool_input`, on POSIX raw-mode input
-  with TTY fallback.
+  `multi_input` choices, and `get_bool_input`, on platform raw-mode
+  input with TTY fallback.
 - **Codegen** — `petal gen` plus the `petal_add_cli` CMake helper; the
   installed package works with plain `find_package(petal CONFIG
   REQUIRED)`.
@@ -116,8 +119,8 @@ plus dotorchard, above); `render_demo` and `format_demo` build anywhere.
 ## Requirements
 
 - CMake 3.23+
-- A C++23 compiler (GCC 13+, Clang 17+, or AppleClang 16+)
-- A POSIX platform (Linux, macOS). Windows is not supported.
+- A C++23 compiler (GCC 13+, Clang 17+, AppleClang 16+, or MSVC)
+- Linux, macOS, or Windows (MSVC)
 
 ## License
 

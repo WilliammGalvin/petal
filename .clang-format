@@ -1,0 +1,15 @@
+# Petal code style. Derived from LLVM with the values the codebase
+# already follows: 2-space indent, 80-column limit, braces attached,
+# access modifiers outdented, pointers/references bound to the type.
+Language: Cpp
+BasedOnStyle: LLVM
+IndentWidth: 2
+ColumnLimit: 80
+TabWidth: 2
+UseTab: Never
+AccessModifierOffset: -2
+NamespaceIndentation: None
+PointerAlignment: Right
+ReferenceAlignment: Pointer
+BreakBeforeBraces: Attach
+AllowShortFunctionsOnASingleLine: InlineOnly

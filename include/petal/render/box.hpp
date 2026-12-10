@@ -26,7 +26,13 @@
 
 namespace petal::render {
 
-enum class border_style : std::uint8_t { single, double_line, rounded, ascii };
+enum class border_style : std::uint8_t {
+  single,
+  double_line,
+  rounded,
+  ascii,
+  heavy
+};
 
 struct border_glyphs {
   std::string_view top_left;
@@ -35,19 +41,28 @@ struct border_glyphs {
   std::string_view bottom_right;
   std::string_view horizontal;
   std::string_view vertical;
+  // Junction glyphs, used by grid tables (box corners/edges ignore them).
+  // `rounded` keeps single-line junctions: there are no rounded tees.
+  std::string_view top_tee;
+  std::string_view bottom_tee;
+  std::string_view left_tee;
+  std::string_view right_tee;
+  std::string_view cross;
 };
 
 inline constexpr border_glyphs glyphs_for(border_style which) noexcept {
   switch (which) {
   case border_style::double_line:
-    return {"╔", "╗", "╚", "╝", "═", "║"};
+    return {"╔", "╗", "╚", "╝", "═", "║", "╦", "╩", "╠", "╣", "╬"};
   case border_style::rounded:
-    return {"╭", "╮", "╰", "╯", "─", "│"};
+    return {"╭", "╮", "╰", "╯", "─", "│", "┬", "┴", "├", "┤", "┼"};
   case border_style::ascii:
-    return {"+", "+", "+", "+", "-", "|"};
+    return {"+", "+", "+", "+", "-", "|", "+", "+", "+", "+", "+"};
+  case border_style::heavy:
+    return {"┏", "┓", "┗", "┛", "━", "┃", "┳", "┻", "┣", "┫", "╋"};
   case border_style::single:
   default:
-    return {"┌", "┐", "└", "┘", "─", "│"};
+    return {"┌", "┐", "└", "┘", "─", "│", "┬", "┴", "├", "┤", "┼"};
   }
 }
 
@@ -67,10 +82,9 @@ public:
 
   size measure(const context &ctx) const {
     const std::size_t inner = _inner_width(ctx.width);
-    const context child_ctx{inner, ctx.palette, ctx.color};
+    const context child_ctx{inner, ctx.palette, ctx.profile, ctx.decorations};
     const size child_size = _child.measure(child_ctx);
-    const std::size_t content =
-        std::max(child_size.width, _title_width());
+    const std::size_t content = std::max(child_size.width, _title_width());
     const std::size_t width =
         std::min(ctx.width, content + _horizontal_pad() + 2);
     return {width, child_size.height + _opts.pad.top + _opts.pad.bottom + 2};
@@ -78,11 +92,11 @@ public:
 
   void render(const context &ctx, std::ostream &out) const {
     const border_glyphs glyphs = glyphs_for(_opts.borders);
-    const style border = _opts.accent.plain() ? ctx.palette.border
-                                              : _opts.accent;
+    const style border =
+        _opts.accent.plain() ? ctx.palette.border : _opts.accent;
 
     const std::size_t inner = _inner_width(ctx.width);
-    const context child_ctx{inner, ctx.palette, ctx.color};
+    const context child_ctx{inner, ctx.palette, ctx.profile, ctx.decorations};
     std::ostringstream buffer;
     _child.render(child_ctx, buffer);
     std::vector<std::string> lines = detail::split_output(buffer.str());
@@ -98,27 +112,33 @@ public:
         std::min(content_width + _opts.pad.left + _opts.pad.right, room);
 
     const auto edge = [&](std::string_view glyph) {
-      detail::write_with_style(out, border, glyph, ctx.color);
+      detail::write_with_style(out, border, glyph, ctx.profile,
+                               ctx.decorations);
     };
     const auto horizontal = [&](std::size_t count) {
-      detail::write_with_style(
-          out, border, detail::fill_with(glyphs.horizontal, count), ctx.color);
+      detail::write_with_style(out, border,
+                               detail::fill_with(glyphs.horizontal, count),
+                               ctx.profile, ctx.decorations);
     };
 
     // Top edge, with the title embedded when present.
     edge(glyphs.top_left);
-    _render_title(out, glyphs, border, inner_width, ctx.color);
+    _render_title(out, glyphs, border, inner_width, ctx.profile,
+                  ctx.decorations);
     edge(glyphs.top_right);
     out << '\n';
 
     for (std::size_t i = 0; i < _opts.pad.top; ++i)
-      _render_blank(out, glyphs, border, inner_width, ctx.color);
+      _render_blank(out, glyphs, border, inner_width, ctx.profile,
+                    ctx.decorations);
 
     for (const std::string &line : lines)
-      _render_content(out, glyphs, border, line, inner_width, ctx.color);
+      _render_content(out, glyphs, border, line, inner_width, ctx.profile,
+                      ctx.decorations);
 
     for (std::size_t i = 0; i < _opts.pad.bottom; ++i)
-      _render_blank(out, glyphs, border, inner_width, ctx.color);
+      _render_blank(out, glyphs, border, inner_width, ctx.profile,
+                    ctx.decorations);
 
     edge(glyphs.bottom_left);
     horizontal(inner_width);
@@ -145,10 +165,11 @@ private:
 
   void _render_title(std::ostream &out, const border_glyphs &glyphs,
                      const style &border, std::size_t inner_width,
-                     bool color) const {
+                     color_profile profile, bool decorations) const {
     if (_opts.title.empty()) {
       detail::write_with_style(
-          out, border, detail::fill_with(glyphs.horizontal, inner_width), color);
+          out, border, detail::fill_with(glyphs.horizontal, inner_width),
+          profile, decorations);
       return;
     }
 
@@ -173,32 +194,39 @@ private:
     const std::size_t right = free > left ? free - left : 0;
 
     detail::write_with_style(out, border,
-                             detail::fill_with(glyphs.horizontal, left), color);
+                             detail::fill_with(glyphs.horizontal, left),
+                             profile, decorations);
     out << tag;
     detail::write_with_style(out, border,
-                             detail::fill_with(glyphs.horizontal, right), color);
+                             detail::fill_with(glyphs.horizontal, right),
+                             profile, decorations);
   }
 
   void _render_blank(std::ostream &out, const border_glyphs &glyphs,
                      const style &border, std::size_t inner_width,
-                     bool color) const {
-    detail::write_with_style(out, border, glyphs.vertical, color);
+                     color_profile profile, bool decorations) const {
+    detail::write_with_style(out, border, glyphs.vertical, profile,
+                             decorations);
     out << std::string(inner_width, ' ');
-    detail::write_with_style(out, border, glyphs.vertical, color);
+    detail::write_with_style(out, border, glyphs.vertical, profile,
+                             decorations);
     out << '\n';
   }
 
   void _render_content(std::ostream &out, const border_glyphs &glyphs,
                        const style &border, std::string_view line,
-                       std::size_t inner_width, bool color) const {
+                       std::size_t inner_width, color_profile profile,
+                       bool decorations) const {
     const std::size_t chrome = _opts.pad.left + _opts.pad.right;
     const std::size_t area = inner_width > chrome ? inner_width - chrome : 0;
     const std::size_t seen = display_width(line);
-    detail::write_with_style(out, border, glyphs.vertical, color);
+    detail::write_with_style(out, border, glyphs.vertical, profile,
+                             decorations);
     out << std::string(_opts.pad.left, ' ') << line
         << std::string(area > seen ? area - seen : 0, ' ')
         << std::string(_opts.pad.right, ' ');
-    detail::write_with_style(out, border, glyphs.vertical, color);
+    detail::write_with_style(out, border, glyphs.vertical, profile,
+                             decorations);
     out << '\n';
   }
 

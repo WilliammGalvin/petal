@@ -1,34 +1,12 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-#include <array>
-#include <cstddef>
 #include <cstdint>
 #include <petal/output/ansi.hpp>
 #include <string>
 #include <string_view>
 
 namespace petal {
-
-enum class color : std::uint8_t {
-  black,
-  red,
-  green,
-  yellow,
-  blue,
-  magenta,
-  cyan,
-  white,
-
-  default_fg,
-  default_bg
-};
-
-enum class color_modifier : std::uint8_t {
-  none = 0,
-  background = 1 << 0,
-  bright = 1 << 1,
-};
 
 enum class text_modifier : std::uint16_t {
   none = 0,
@@ -67,56 +45,6 @@ inline constexpr bool has_flag(text_modifier value,
                                text_modifier flag) noexcept {
   return (static_cast<std::uint16_t>(value) &
           static_cast<std::uint16_t>(flag)) != 0;
-}
-
-constexpr color_modifier operator|(color_modifier lhs,
-                                   color_modifier rhs) noexcept {
-  return static_cast<color_modifier>(static_cast<std::uint8_t>(lhs) |
-                                     static_cast<std::uint8_t>(rhs));
-}
-
-constexpr color_modifier &operator|=(color_modifier &lhs,
-                                     color_modifier rhs) noexcept {
-  lhs = lhs | rhs;
-  return lhs;
-}
-
-inline constexpr bool has_flag(color_modifier value,
-                               color_modifier flag) noexcept {
-  return (static_cast<std::uint8_t>(value) & static_cast<std::uint8_t>(flag)) !=
-         0;
-}
-
-namespace detail {
-
-namespace c = ansi::colors;
-
-inline constexpr std::array<std::array<std::string_view, 8>, 4> color_table{{
-    {c::black, c::red, c::green, c::yellow, c::blue, c::magenta, c::cyan,
-     c::white},
-    {c::bright_black, c::bright_red, c::bright_green, c::bright_yellow,
-     c::bright_blue, c::bright_magenta, c::bright_cyan, c::bright_white},
-    {c::bg_black, c::bg_red, c::bg_green, c::bg_yellow, c::bg_blue,
-     c::bg_magenta, c::bg_cyan, c::bg_white},
-    {c::bg_bright_black, c::bg_bright_red, c::bg_bright_green,
-     c::bg_bright_yellow, c::bg_bright_blue, c::bg_bright_magenta,
-     c::bg_bright_cyan, c::bg_bright_white},
-}};
-
-} // namespace detail
-
-inline constexpr std::string_view
-to_string(color c, color_modifier m = color_modifier::none) noexcept {
-  if (c == color::default_fg)
-    return ansi::colors::default_fg;
-
-  if (c == color::default_bg)
-    return ansi::colors::default_bg;
-
-  const std::size_t row = (has_flag(m, color_modifier::background) ? 2 : 0) |
-                          (has_flag(m, color_modifier::bright) ? 1 : 0);
-
-  return detail::color_table[row][static_cast<std::size_t>(c)];
 }
 
 inline std::string to_string(text_modifier m) {

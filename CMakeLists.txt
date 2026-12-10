@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.23)
 
 project(petal
-    VERSION 1.1.0
+    VERSION 2.0.0
     DESCRIPTION "Pretty CLI library for C++23"
     LANGUAGES CXX
 )
@@ -20,6 +20,9 @@ option(PETAL_BUILD_TESTS
 
 option(PETAL_BUILD_CODEGEN
   "Build petal + petal-gen for .orchard CLI specs" OFF)
+
+option(PETAL_SANITIZERS
+  "Build the petal library (and tools) with ASan+UBSan (GNU/Clang)" OFF)
 
 if(PROJECT_IS_TOP_LEVEL)
   set(CMAKE_CXX_STANDARD_REQUIRED ON)

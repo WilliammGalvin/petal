@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// Stack structure (vstack/hstack, child types) is compile-time; gap spacing is a constexpr-constructible runtime value: vertical(spacing{1}, ...) / horizontal(spacing{2}, ...).
-
+// Stack structure (vstack/hstack, child types) is compile-time; gap spacing is
+// a constexpr-constructible runtime value: vertical(spacing{1}, ...) /
+// horizontal(spacing{2}, ...).
 
 #include <algorithm>
 #include <cstddef>
@@ -89,7 +90,8 @@ public:
     std::apply(
         [&](const auto &...children) {
           const auto add = [&](const auto &child) {
-            const context child_ctx{widths[index++], ctx.palette, ctx.color};
+            const context child_ctx{widths[index++], ctx.palette, ctx.profile,
+                                    ctx.decorations};
             height = std::max(height, child.measure(child_ctx).height);
           };
           (add(children), ...);
@@ -108,11 +110,11 @@ public:
     std::apply(
         [&](const auto &...children) {
           const auto add = [&](const auto &child) {
-            const context child_ctx{widths[index++], ctx.palette, ctx.color};
+            const context child_ctx{widths[index++], ctx.palette, ctx.profile,
+                                    ctx.decorations};
             std::ostringstream buffer;
             child.render(child_ctx, buffer);
-            std::vector<std::string> lines =
-                detail::split_output(buffer.str());
+            std::vector<std::string> lines = detail::split_output(buffer.str());
             max_height = std::max(max_height, lines.size());
             cells.push_back(std::move(lines));
           };
@@ -122,10 +124,9 @@ public:
 
     for (std::size_t row = 0; row < max_height; ++row) {
       for (std::size_t column = 0; column < cells.size(); ++column) {
-        const std::string_view line =
-            row < cells[column].size()
-                ? std::string_view{cells[column][row]}
-                : std::string_view{};
+        const std::string_view line = row < cells[column].size()
+                                          ? std::string_view{cells[column][row]}
+                                          : std::string_view{};
 
         out << line;
 
@@ -164,8 +165,7 @@ private:
         _nodes);
 
     const std::size_t gaps = _gap * (count - 1);
-    const std::size_t available =
-        ctx.width > gaps ? ctx.width - gaps : count;
+    const std::size_t available = ctx.width > gaps ? ctx.width - gaps : count;
 
     if (total <= available)
       return preferred;
@@ -183,8 +183,7 @@ private:
       width = std::max<std::size_t>(width, 1);
 
       const std::size_t remaining = count - i - 1;
-      const std::size_t cap =
-          budget > remaining ? budget - remaining : 1;
+      const std::size_t cap = budget > remaining ? budget - remaining : 1;
       width = std::min(width, cap);
 
       widths[i] = width;
@@ -205,8 +204,7 @@ auto vertical(Nodes &&...nodes) -> vstack<std::decay_t<Nodes>...> {
 }
 
 template <renderable... Nodes>
-auto vertical(spacing gap, Nodes &&...nodes)
-    -> vstack<std::decay_t<Nodes>...> {
+auto vertical(spacing gap, Nodes &&...nodes) -> vstack<std::decay_t<Nodes>...> {
   return vstack<std::decay_t<Nodes>...>{
       std::tuple<std::decay_t<Nodes>...>{std::forward<Nodes>(nodes)...},
       gap.value};

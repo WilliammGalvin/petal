@@ -36,9 +36,7 @@ public:
       _opts.fill = "─";
   }
 
-  size measure(const context &ctx) const {
-    return {_line_width(ctx.width), 1};
-  }
+  size measure(const context &ctx) const { return {_line_width(ctx.width), 1}; }
 
   void render(const context &ctx, std::ostream &out) const {
     const style accent =
@@ -47,7 +45,8 @@ public:
 
     if (_opts.label.empty()) {
       detail::write_with_style(out, accent,
-                               detail::fill_with(_opts.fill, width), ctx.color);
+                               detail::fill_with(_opts.fill, width),
+                               ctx.profile, ctx.decorations);
       out << '\n';
       return;
     }
@@ -66,11 +65,11 @@ public:
     }
     const std::size_t right = free > left ? free - left : 0;
 
-    detail::write_with_style(out, accent,
-                             detail::fill_with(_opts.fill, left), ctx.color);
+    detail::write_with_style(out, accent, detail::fill_with(_opts.fill, left),
+                             ctx.profile, ctx.decorations);
     out << tag;
-    detail::write_with_style(out, accent,
-                             detail::fill_with(_opts.fill, right), ctx.color);
+    detail::write_with_style(out, accent, detail::fill_with(_opts.fill, right),
+                             ctx.profile, ctx.decorations);
     out << '\n';
   }
 

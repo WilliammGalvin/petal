@@ -15,23 +15,28 @@ jobs:
       matrix:
         include:
           - name: linux-gcc
-            os: ubuntu-latest
+            os: ubuntu-24.04
             cxx: g++
             werror: ON
           - name: linux-clang
-            os: ubuntu-latest
+            os: ubuntu-24.04
             cxx: clang++
             werror: ON
           - name: macos-appleclang
-            os: macos-latest
+            os: macos-26
             cxx: clang++
-            werror: OFF
+            werror: ON
 
     env:
       CXX: ${{ matrix.cxx }}
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Print compiler versions
+        run: |
+          "$CXX" --version
+          cmake --version
 
       - name: Configure
         run: >
@@ -44,6 +49,173 @@ jobs:
 
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Run examples
+        run: |
+          ./build/examples/render_demo > /dev/null
+          ./build/examples/format_demo > /dev/null
+
+      - name: Single-include header check
+        run: |
+          check_dir="$(mktemp -d)"
+          fail=0
+          for header in $(find include/petal -name '*.hpp' | sort); do
+            rel="${header#include/}"
+            printf '#include <%s>\nint main() { return 0; }\n' "$rel" \
+              > "$check_dir/check.cpp"
+            if ! "$CXX" -std=c++23 -Iinclude -fsyntax-only \
+                 "$check_dir/check.cpp"; then
+              echo "not self-contained: $rel"
+              fail=1
+            fi
+          done
+          exit "$fail"
+
+      - name: Install
+        run: cmake --install build --config Release --prefix install
+
+      - name: Installed consumer
+        run: |
+          cmake -S tests/consumer -B consumer-build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$PWD/install"
+          cmake --build consumer-build --config Release --parallel
+          ./consumer-build/petal_consumer help
+
+  # Windows (MSVC): library + tests + examples only. Codegen stays OFF:
+  # dotorchard-on-MSVC is unverified (the pinned flat-schema revision has
+  # only been built on Linux GCC), so generation is covered by the Linux
+  # codegen job below instead of risking this job on it.
+  windows:
+    name: windows-msvc
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Puts MSBuild/cl.exe on PATH (used by the header check below);
+      # the build itself goes through the Visual Studio generator.
+      - name: Set up MSBuild environment
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Print compiler versions
+        shell: pwsh
+        run: |
+          cmake --version
+          cl 2>&1 | Select-Object -First 3
+
+      - name: Configure
+        shell: pwsh
+        run: >
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=Release
+          -DPETAL_WARNINGS_AS_ERRORS=ON
+          -DPETAL_BUILD_CODEGEN=OFF
+
+      - name: Build
+        shell: pwsh
+        run: cmake --build build --config Release --parallel
+
+      - name: Test
+        shell: pwsh
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Run examples
+        shell: pwsh
+        run: |
+          foreach ($exe in @("render_demo", "format_demo")) {
+            & ".\build\examples\Release\$exe.exe" | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+              throw "$exe failed with exit code $LASTEXITCODE"
+            }
+          }
+
+      - name: Single-include header check
+        shell: pwsh
+        run: |
+          $check = Join-Path $env:RUNNER_TEMP "petal_header_check.cpp"
+          $fail = $false
+          Get-ChildItem -Recurse include/petal -Filter *.hpp |
+            Sort-Object FullName | ForEach-Object {
+              $rel = $_.FullName.Substring($PWD.Path.Length + 1) `
+                        -replace '\\', '/'
+              $rel = $rel.Substring("include/".Length)
+              Set-Content -Path $check `
+                -Value "#include <$rel>`nint main() { return 0; }"
+              cl /nologo /std:c++latest /EHsc /Zs /Iinclude $check
+              if ($LASTEXITCODE -ne 0) {
+                Write-Host "not self-contained: $rel"
+                $fail = $true
+              }
+            }
+          if ($fail) { throw "header self-containment check failed" }
+
+      - name: Install
+        shell: pwsh
+        run: cmake --install build --config Release --prefix install
+
+      - name: Installed consumer
+        shell: pwsh
+        run: |
+          cmake -S tests/consumer -B consumer-build `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_PREFIX_PATH="$PWD/install"
+          cmake --build consumer-build --config Release --parallel
+          & .\consumer-build\Release\petal_consumer.exe help | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            throw "petal_consumer failed with exit code $LASTEXITCODE"
+          }
+
+  sanitizers:
+    name: linux-clang-sanitizers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    env:
+      CXX: clang++
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Print compiler versions
+        run: |
+          clang++ --version
+          cmake --version
+
+      - name: Configure
+        run: >
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=Release
+          -DPETAL_SANITIZERS=ON
+          -DPETAL_WARNINGS_AS_ERRORS=ON
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Run examples
+        run: |
+          ./build/examples/render_demo > /dev/null
+          ./build/examples/format_demo > /dev/null
+
+      - name: Single-include header check
+        run: |
+          check_dir="$(mktemp -d)"
+          fail=0
+          for header in $(find include/petal -name '*.hpp' | sort); do
+            rel="${header#include/}"
+            printf '#include <%s>\nint main() { return 0; }\n' "$rel" \
+              > "$check_dir/check.cpp"
+            if ! clang++ -std=c++23 -Iinclude -fsyntax-only \
+                 "$check_dir/check.cpp"; then
+              echo "not self-contained: $rel"
+              fail=1
+            fi
+          done
+          exit "$fail"
 
       - name: Install
         run: cmake --install build --config Release --prefix install
@@ -58,7 +230,7 @@ jobs:
 
   codegen:
     name: linux-codegen
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
 
     env:
@@ -66,6 +238,11 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Print compiler versions
+        run: |
+          g++ --version
+          cmake --version
 
       - name: Checkout dotorchard
         # Pinned to the verified flat-schema (v2.0.0) revision: upstream has
@@ -87,6 +264,28 @@ jobs:
 
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Run examples
+        run: |
+          ./build/examples/render_demo > /dev/null
+          ./build/examples/format_demo > /dev/null
+          ./build/examples/cherry_cli_demo help > /dev/null
+
+      - name: Single-include header check
+        run: |
+          check_dir="$(mktemp -d)"
+          fail=0
+          for header in $(find include/petal -name '*.hpp' | sort); do
+            rel="${header#include/}"
+            printf '#include <%s>\nint main() { return 0; }\n' "$rel" \
+              > "$check_dir/check.cpp"
+            if ! g++ -std=c++23 -Iinclude -fsyntax-only \
+                 "$check_dir/check.cpp"; then
+              echo "not self-contained: $rel"
+              fail=1
+            fi
+          done
+          exit "$fail"
 
       - name: Install
         run: cmake --install build --config Release --prefix install

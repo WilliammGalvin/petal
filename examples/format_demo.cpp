@@ -1,6 +1,6 @@
 // Demonstrates petal's four formatting option groups side by side:
 // (a) help layouts vertical/horizontal/auto, (b) themes plain/dark/custom,
-// (c) text styles (fg/bg/bright/modifiers via style), and (d) layout nodes
+// (c) text styles (fg/bg and modifiers via style), and (d) layout nodes
 // (box/rule/table/banner + align/pad/repeat).
 #include <array>
 #include <iostream>
@@ -12,7 +12,9 @@ namespace {
 using namespace petal;
 namespace r = petal::render;
 
-int cmd_stub(const command_context &) { return 0; }
+int cmd_stub(const command_context &) {
+  return 0;
+}
 
 constexpr std::array<option, 3> demo_options{{
     {.long_name = "output",
@@ -69,9 +71,7 @@ struct cli_auto {
 inline constexpr r::theme brand_theme{
     r::themes::dark.border,
     style{.fg = color::magenta, .tm = text_modifier::bold},
-    r::themes::dark.option,
-    r::themes::dark.description,
-    r::themes::dark.muted};
+    r::themes::dark.option, r::themes::dark.description, r::themes::dark.muted};
 
 void section(std::string_view title) {
   r::rule_options opts;
@@ -115,9 +115,9 @@ int main() {
           {.width = 60, .palette = &brand_theme});
 
   section("(c) text styles");
-  std::cout << fg("red fg", color::red) << " / "
-            << fg("bright red fg", color::red, true) << " / "
-            << bg("red bg", color::red) << " / "
+  std::cout << with_style("red fg", style{.fg = color::red}) << " / "
+            << with_style("bright red fg", style{.fg = color::bright_red})
+            << " / " << with_style("red bg", style{.bg = color::red}) << " / "
             << with_text("bold", text_modifier::bold) << " / "
             << with_text("underline", text_modifier::underline) << " / "
             << with_text("bold+reverse",
@@ -133,13 +133,13 @@ int main() {
   framed.accent = style{};
   const auto document = r::box(
       r::vertical(
-          r::spacing{1}, r::banner("HI"),
-          r::rule(std::string(1, '-')),
+          r::spacing{1}, r::banner("HI"), r::rule(std::string(1, '-')),
           r::table({{"a", "b"}, {"c", "d"}}, rows),
           r::align<r::alignment::center>(r::text("align / pad / repeat")),
-          r::repeat(2, [](std::size_t i) {
-            return r::text("row " + std::to_string(i));
-          })),
+          r::repeat(2,
+                    [](std::size_t i) {
+                      return r::text("row " + std::to_string(i));
+                    })),
       framed);
   r::draw(document, std::cout, {.width = 60});
   return 0;

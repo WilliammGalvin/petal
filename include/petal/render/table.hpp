@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <ostream>
+#include <petal/render/box.hpp>
 #include <petal/render/core.hpp>
 #include <string>
 #include <string_view>
@@ -41,6 +42,10 @@ struct table_options {
   // Full grid borders. When false, columns are separated by two spaces and
   // the header (if any) gets a plain dash underline.
   bool borders{true};
+  // Glyph set for the grid when `borders` is on (single-line by default,
+  // which renders byte-identically to the historical hard-coded glyphs).
+  // Ignored when `borders` is false.
+  border_style border{border_style::single};
   // Header text style, applied only when the stream supports color.
   style header_style{.tm = text_modifier::bold};
   // Border/underline color. Plain (the default) falls back to
@@ -49,6 +54,14 @@ struct table_options {
   // Spaces on each side of a cell when borders are on.
   std::size_t cell_pad{1};
 };
+
+// Table glyph sets reuse the box border glyphs, extended with the
+// junction glyphs a grid needs (tees and crosses).
+using table_glyphs = border_glyphs;
+
+inline constexpr table_glyphs glyphs_for_table(border_style which) noexcept {
+  return glyphs_for(which);
+}
 
 class table_node {
 public:
@@ -71,21 +84,27 @@ public:
     const layout planned = _plan(ctx.width);
     const style border =
         _opts.accent.plain() ? ctx.palette.border : _opts.accent;
+    const table_glyphs glyphs = glyphs_for_table(_opts.border);
 
     if (_opts.borders)
-      _render_edge(out, ctx.color, border, planned, "┌", "┬", "┐");
+      _render_edge(out, ctx.profile, ctx.decorations, border, planned, glyphs,
+                   glyphs.top_left, glyphs.top_tee, glyphs.top_right);
 
     for (std::size_t r = 0; r < _rows.size(); ++r) {
-      _render_row(out, ctx, border, planned, r);
+      _render_row(out, ctx, border, planned, r, glyphs);
       if (!_opts.borders) {
         if (_opts.header && r == 0 && _rows.size() > 1)
-          _render_plain_underline(out, ctx.color, border, planned.width);
+          _render_plain_underline(out, ctx.profile, ctx.decorations, border,
+                                  planned.width);
         continue;
       }
       if (r + 1 == _rows.size()) {
-        _render_edge(out, ctx.color, border, planned, "└", "┴", "┘");
+        _render_edge(out, ctx.profile, ctx.decorations, border, planned, glyphs,
+                     glyphs.bottom_left, glyphs.bottom_tee,
+                     glyphs.bottom_right);
       } else {
-        _render_edge(out, ctx.color, border, planned, "├", "┼", "┤");
+        _render_edge(out, ctx.profile, ctx.decorations, border, planned, glyphs,
+                     glyphs.left_tee, glyphs.cross, glyphs.right_tee);
       }
     }
   }
@@ -128,8 +147,7 @@ private:
     std::size_t claimed = 0;
     std::size_t auto_count = 0;
     for (std::size_t c = 0; c < cols; ++c) {
-      const std::size_t want =
-          c < _columns.size() ? _columns[c].width : 0;
+      const std::size_t want = c < _columns.size() ? _columns[c].width : 0;
       if (want > 0) {
         widths[c] = std::max<std::size_t>(want, 1);
         fixed[c] = true;
@@ -146,9 +164,8 @@ private:
         continue;
       std::size_t best = 1;
       for (const auto &row : _rows) {
-        const std::string_view cell = c < row.size()
-                                          ? std::string_view{row[c]}
-                                          : std::string_view{};
+        const std::string_view cell =
+            c < row.size() ? std::string_view{row[c]} : std::string_view{};
         best = std::max(best, display_width(cell));
         if (best == 0)
           best = 1;
@@ -263,44 +280,49 @@ private:
            std::string(free - left, ' ');
   }
 
-  void _render_edge(std::ostream &out, bool color, const style &border,
-                    const layout &planned, std::string_view left,
+  void _render_edge(std::ostream &out, color_profile profile, bool decorations,
+                    const style &border, const layout &planned,
+                    const table_glyphs &glyphs, std::string_view left,
                     std::string_view joint, std::string_view right) const {
-    detail::write_with_style(out, border, left, color);
+    detail::write_with_style(out, border, left, profile, decorations);
     for (std::size_t c = 0; c < planned.widths.size(); ++c) {
       if (c > 0)
-        detail::write_with_style(out, border, joint, color);
+        detail::write_with_style(out, border, joint, profile, decorations);
       detail::write_with_style(
           out, border,
-          detail::fill_with("─",
+          detail::fill_with(glyphs.horizontal,
                             planned.widths[c] + 2 * _opts.cell_pad),
-          color);
+          profile, decorations);
     }
-    detail::write_with_style(out, border, right, color);
+    detail::write_with_style(out, border, right, profile, decorations);
     out << '\n';
   }
 
-  void _render_plain_underline(std::ostream &out, bool color,
-                               const style &border,
+  void _render_plain_underline(std::ostream &out, color_profile profile,
+                               bool decorations, const style &border,
                                std::size_t width) const {
-    detail::write_with_style(out, border, detail::fill_with("─", width), color);
+    detail::write_with_style(out, border, detail::fill_with("─", width),
+                             profile, decorations);
     out << '\n';
   }
 
   void _render_row(std::ostream &out, const context &ctx, const style &border,
-                   const layout &planned, std::size_t row) const {
-    const bool headed =
-        _opts.header && row == 0 &&
-        ctx.color && !_opts.header_style.plain();
+                   const layout &planned, std::size_t row,
+                   const table_glyphs &glyphs) const {
+    const bool headed = _opts.header && row == 0 &&
+                        petal::detail::style_emits(
+                            _opts.header_style, ctx.profile, ctx.decorations);
     const std::string pad(_opts.borders ? _opts.cell_pad : 0, ' ');
-    const std::string_view gap = _opts.borders ? "│" : "  ";
+    const std::string_view gap = _opts.borders ? glyphs.vertical : "  ";
 
     for (std::size_t line = 0; line < planned.heights[row]; ++line) {
       if (_opts.borders)
-        detail::write_with_style(out, border, "│", ctx.color);
+        detail::write_with_style(out, border, glyphs.vertical, ctx.profile,
+                                 ctx.decorations);
       for (std::size_t c = 0; c < planned.widths.size(); ++c) {
         if (c > 0)
-          detail::write_with_style(out, border, gap, ctx.color);
+          detail::write_with_style(out, border, gap, ctx.profile,
+                                   ctx.decorations);
         const std::string_view cell =
             line < planned.cells[row][c].size()
                 ? std::string_view{planned.cells[row][c][line]}
@@ -309,13 +331,15 @@ private:
             _justify(cell, planned.widths[c], _column_align(c));
         out << pad;
         if (headed)
-          detail::write_with_style(out, _opts.header_style, justified, ctx.color);
+          detail::write_with_style(out, _opts.header_style, justified,
+                                   ctx.profile, ctx.decorations);
         else
           out << justified;
         out << pad;
       }
       if (_opts.borders)
-        detail::write_with_style(out, border, "│", ctx.color);
+        detail::write_with_style(out, border, glyphs.vertical, ctx.profile,
+                                 ctx.decorations);
       out << '\n';
     }
   }
@@ -334,6 +358,21 @@ inline table_node table(std::vector<std::vector<std::string>> rows,
 inline table_node table(std::vector<std::vector<std::string>> rows,
                         table_options opts = {}) {
   return table_node{std::move(rows), std::move(opts)};
+}
+
+// Glyph-set overloads: `table(rows, border_style::heavy)` selects the
+// glyph set directly, overriding `opts.border`.
+inline table_node table(std::vector<std::vector<std::string>> rows,
+                        border_style which, table_options opts = {}) {
+  opts.border = which;
+  return table_node{std::move(rows), std::move(opts)};
+}
+
+inline table_node table(std::vector<std::vector<std::string>> rows,
+                        std::vector<column_options> columns, border_style which,
+                        table_options opts = {}) {
+  opts.border = which;
+  return table_node{std::move(rows), std::move(columns), std::move(opts)};
 }
 
 } // namespace petal::render

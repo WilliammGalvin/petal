@@ -174,12 +174,12 @@ public:
     const style accent =
         _opts.accent.plain() ? ctx.palette.heading : _opts.accent;
     const bool styled =
-        !accent.plain() && ctx.color;
+        petal::detail::style_emits(accent, ctx.profile, ctx.decorations);
 
     for (const std::string &line : _wrapped(ctx.width)) {
       for (const std::string &row : _line_rows(line)) {
         if (styled) {
-          petal::detail::write_style(out, accent);
+          petal::detail::write_style(out, accent, ctx.profile, ctx.decorations);
           out << row << ansi::reset;
         } else {
           out << row;
@@ -255,9 +255,9 @@ private:
     while (true) {
       const std::size_t end = _value.find('\n', pos);
       const std::string_view paragraph =
-          end == std::string_view::npos ? std::string_view{_value}.substr(pos)
-                                        : std::string_view{_value}.substr(
-                                              pos, end - pos);
+          end == std::string_view::npos
+              ? std::string_view{_value}.substr(pos)
+              : std::string_view{_value}.substr(pos, end - pos);
 
       std::string current;
       std::size_t current_width = 0;

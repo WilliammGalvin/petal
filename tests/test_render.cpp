@@ -48,13 +48,12 @@ static_assert(r::renderable<r::boxed_node<r::text_node>>);
 static_assert(r::themes::light.heading.tm == text_modifier::bold);
 static_assert(r::themes::light.border.fg == color::black);
 static_assert(r::themes::high_contrast.heading.tm == text_modifier::bold);
-static_assert(r::themes::high_contrast.description.bright_fg);
+static_assert(r::themes::high_contrast.description.fg == color::bright_white);
 // Themes are constexpr-customizable: any role can be overridden.
 static constexpr r::theme custom_theme{
     r::themes::plain.border,
     style{.fg = color::red, .tm = text_modifier::underline},
-    r::themes::plain.option,
-    r::themes::plain.description,
+    r::themes::plain.option, r::themes::plain.description,
     r::themes::plain.muted};
 static_assert(custom_theme.heading.fg == color::red);
 static_assert(r::themes::dark.option.fg == color::yellow);
@@ -71,6 +70,60 @@ void test_display_width() {
   CHECK(r::display_width("日本") == 4);
   CHECK(r::display_width("a\u0301") == 1);
   CHECK(r::display_width("\U0001F600") == 2);
+}
+
+void test_display_width_hardening() {
+  // Grapheme-lite clusters count once.
+  const std::string family = "\U0001F468\u200D\U0001F469\u200D\U0001F467";
+  CHECK(r::display_width(family) == 2);
+  CHECK(r::display_width("\U0001F469\u200D\U0001F4BB") == 2);
+  const std::string flag = "\U0001F1FA\U0001F1F8";
+  CHECK(r::display_width(flag) == 2);
+  CHECK(r::display_width(flag + flag) == 4);
+  CHECK(r::display_width("\U0001F44D\U0001F3FD") == 2);
+  CHECK(r::display_width("\u2708\uFE0F") == 2);
+  CHECK(r::display_width("\u2764\uFE0F") == 2);
+  CHECK(r::display_width("a\u0301") == 1);
+
+  // Clusters are never split by bytes_for_width.
+  CHECK(r::detail::bytes_for_width(family, 2) == family.size());
+  CHECK(r::detail::bytes_for_width(family, 1) == 0);
+  CHECK(r::detail::bytes_for_width(flag, 2) == flag.size());
+  CHECK(r::detail::bytes_for_width(flag, 1) == 0);
+
+  // OSC (BEL- and ST-terminated), APC, and DCS sequences are skipped.
+  CHECK(r::display_width(
+            "\033]8;;https://example.com\033\\link\033]8;;\033\\") == 4);
+  CHECK(r::display_width("\033]0;title\aabc") == 3);
+  CHECK(r::display_width("\033_Gi=31;abcd\033\\xy") == 2);
+  CHECK(r::display_width("\033Pz$rg\033\\ab") == 2);
+  CHECK(r::display_width("ab\033]0;unterminated") == 2);
+  const std::string linked = "\033]8;;u\033\\ab";
+  CHECK(r::detail::bytes_for_width(linked, 2) == linked.size());
+  CHECK(r::detail::bytes_for_width(linked, 1) == linked.size() - 1);
+
+  // Tabs expand to the next multiple-of-8 column.
+  CHECK(r::display_width("\t") == 8);
+  CHECK(r::display_width("a\t") == 8);
+  CHECK(r::display_width("abcdefg\t") == 8);
+  CHECK(r::display_width("abcdefgh\t") == 16);
+  CHECK(r::display_width("a\tb") == 9);
+  CHECK(r::detail::bytes_for_width("a\tb", 8) == 2);
+  CHECK(r::detail::bytes_for_width("a\tb", 9) == 3);
+  CHECK(render(r::text("a\tb c"), 8) == "a\t\nb c\n");
+
+  // Strict UTF-8: overlong, surrogate, out-of-range, and malformed
+  // sequences decode to replacement characters. An invalid lead byte
+  // (C0) is replaced per byte, matching the console decoder, while a
+  // structurally complete sequence is validated as a unit.
+  CHECK(r::display_width("\xC0\x80") == 2);
+  CHECK(r::display_width("\xED\xA0\x80") == 1);
+  CHECK(r::display_width("\xF4\x90\x80\x80") == 1);
+  CHECK(r::display_width("\xC3\x28") == 2);
+  CHECK(r::display_width("\xFF") == 1);
+
+  // Wrapping hard-breaks between clusters, never inside one.
+  CHECK(render(r::text(family + "x"), 2) == family + "\nx\n");
 }
 
 void test_text() {
@@ -116,17 +169,14 @@ void test_hstack() {
 
 void test_align() {
   CHECK(render(r::align<r::alignment::left>(r::text("ab")), 5) == "ab   \n");
-  CHECK(render(r::align<r::alignment::center>(r::text("ab")), 5) ==
-        " ab  \n");
-  CHECK(render(r::align<r::alignment::right>(r::text("ab")), 5) ==
-        "   ab\n");
+  CHECK(render(r::align<r::alignment::center>(r::text("ab")), 5) == " ab  \n");
+  CHECK(render(r::align<r::alignment::right>(r::text("ab")), 5) == "   ab\n");
 }
 
 void test_padding() {
   const r::context ctx{10, r::themes::plain};
-  auto padded =
-      r::pad(r::text("x"),
-             r::padding{.left = 1, .right = 1, .top = 1, .bottom = 1});
+  auto padded = r::pad(
+      r::text("x"), r::padding{.left = 1, .right = 1, .top = 1, .bottom = 1});
 
   CHECK(padded.measure(ctx) == r::size{3, 3});
   CHECK(render(padded, 10) == "\n x \n\n");
@@ -134,9 +184,8 @@ void test_padding() {
 
 void test_repeat() {
   const r::context ctx{20, r::themes::plain};
-  auto list = r::repeat(3, [](std::size_t i) {
-    return r::text("item " + std::to_string(i));
-  });
+  auto list = r::repeat(
+      3, [](std::size_t i) { return r::text("item " + std::to_string(i)); });
 
   CHECK(list.measure(ctx) == r::size{6, 3});
   CHECK(render(list, 20) == "item 0\nitem 1\nitem 2\n");
@@ -162,7 +211,7 @@ void test_draw() {
 void test_nested_styling() {
   // Styling rides on the context, so nested nodes keep their color even
   // though hstack/box render children through intermediate buffers.
-  const r::context colorful{20, r::themes::plain, true};
+  const r::context colorful{20, r::themes::plain, color_profile::ansi16, true};
   std::ostringstream out;
   r::horizontal(r::text("A"), r::text("B", style{.fg = color::red}))
       .render(colorful, out);
@@ -173,20 +222,20 @@ void test_nested_styling() {
   CHECK(out.str().find("\033[32mhi\033[0m") != std::string::npos);
 
   // render_to_string() targets a string, so it stays plain by default.
-  CHECK(render(r::horizontal(r::text("A"),
-                             r::text("B", style{.fg = color::red})),
-                20) == "AB\n");
+  CHECK(
+      render(r::horizontal(r::text("A"), r::text("B", style{.fg = color::red})),
+             20) == "AB\n");
 
-  // ...unless color is forced on.
-  const std::string forced = r::render_to_string(
-      r::text("hi", style{.fg = color::green}),
-      {.width = 20, .color = true});
+  // ...unless a profile is forced on.
+  const std::string forced =
+      r::render_to_string(r::text("hi", style{.fg = color::green}),
+                          {.width = 20, .profile = color_profile::ansi16});
   CHECK(forced.find("\033[32mhi\033[0m") != std::string::npos);
 
   // ...or forced off.
   std::ostringstream plain_out;
   r::draw(r::text("hi", style{.fg = color::green}), plain_out,
-          {.width = 20, .color = false});
+          {.width = 20, .profile = color_profile::none});
   CHECK(plain_out.str() == "hi\n");
 }
 
@@ -197,8 +246,7 @@ void test_box() {
   CHECK(ascii.measure(ctx) == r::size{6, 3});
   CHECK(render(ascii, 10) == "+----+\n| hi |\n+----+\n");
 
-  CHECK(render(r::box(r::text("hi")), 10) ==
-        "┌────┐\n│ hi │\n└────┘\n");
+  CHECK(render(r::box(r::text("hi")), 10) == "┌────┐\n│ hi │\n└────┘\n");
   CHECK(render(r::box<r::border_style::rounded>(r::text("hi")), 10) ==
         "╭────╮\n│ hi │\n╰────╯\n");
   CHECK(render(r::box<r::border_style::double_line>(r::text("hi")), 10) ==
@@ -229,8 +277,7 @@ void test_box() {
   // Content wraps to the available width; the box never exceeds it.
   auto wrapped = r::box(r::text("hello world"));
   CHECK(wrapped.measure(ctx) == r::size{9, 4});
-  CHECK(render(wrapped, 10) ==
-        "┌───────┐\n│ hello │\n│ world │\n└───────┘\n");
+  CHECK(render(wrapped, 10) == "┌───────┐\n│ hello │\n│ world │\n└───────┘\n");
 }
 
 void test_rule() {
@@ -332,12 +379,88 @@ void test_table() {
   CHECK(render(empty, 20).empty());
 }
 
+void test_table_glyph_sets() {
+  // Glyph sets carry every junction a grid needs.
+  CHECK(r::glyphs_for(r::border_style::single).cross == "┼");
+  CHECK(r::glyphs_for(r::border_style::heavy).top_tee == "┳");
+  CHECK(r::glyphs_for(r::border_style::heavy).left_tee == "┣");
+  CHECK(r::glyphs_for(r::border_style::double_line).cross == "╬");
+  CHECK(r::glyphs_for(r::border_style::ascii).right_tee == "+");
+  CHECK(r::glyphs_for_table(r::border_style::heavy).bottom_right == "┛");
+
+  const std::vector<std::vector<std::string>> rows{{"name", "age"},
+                                                   {"ada", "36"}};
+  const auto headed = [](r::border_style which) {
+    r::table_options opts;
+    opts.header = true;
+    opts.borders = true;
+    opts.border = which;
+    return opts;
+  };
+
+  // Default single-line glyphs stay byte-identical to the historical grid.
+  CHECK(render(r::table(rows, headed(r::border_style::single)), 20) ==
+        "┌──────┬─────┐\n"
+        "│ name │ age │\n"
+        "├──────┼─────┤\n"
+        "│ ada  │ 36  │\n"
+        "└──────┴─────┘\n");
+  CHECK(render(r::table(rows), 20) ==
+        render(r::table(rows, headed(r::border_style::single)), 20));
+
+  CHECK(render(r::table(rows, headed(r::border_style::heavy)), 20) ==
+        "┏━━━━━━┳━━━━━┓\n"
+        "┃ name ┃ age ┃\n"
+        "┣━━━━━━╋━━━━━┫\n"
+        "┃ ada  ┃ 36  ┃\n"
+        "┗━━━━━━┻━━━━━┛\n");
+
+  CHECK(render(r::table(rows, headed(r::border_style::double_line)), 20) ==
+        "╔══════╦═════╗\n"
+        "║ name ║ age ║\n"
+        "╠══════╬═════╣\n"
+        "║ ada  ║ 36  ║\n"
+        "╚══════╩═════╝\n");
+
+  CHECK(render(r::table(rows, headed(r::border_style::ascii)), 20) ==
+        "+------+-----+\n"
+        "| name | age |\n"
+        "+------+-----+\n"
+        "| ada  | 36  |\n"
+        "+------+-----+\n");
+
+  // Rounded corners have no rounded junctions, so tees stay single-line.
+  CHECK(render(r::table(rows, headed(r::border_style::rounded)), 20) ==
+        "╭──────┬─────╮\n"
+        "│ name │ age │\n"
+        "├──────┼─────┤\n"
+        "│ ada  │ 36  │\n"
+        "╰──────┴─────╯\n");
+
+  // The border_style factory overload selects the same glyph set.
+  r::table_options plain_headed;
+  plain_headed.header = true;
+  CHECK(render(r::table(rows, r::border_style::heavy, plain_headed), 20) ==
+        render(r::table(rows, headed(r::border_style::heavy)), 20));
+
+  // borders{false} fallback is unchanged by the glyph-set option.
+  r::table_options borderless;
+  borderless.borders = false;
+  borderless.border = r::border_style::heavy;
+  CHECK(render(r::table({{"a", "b"}, {"c", "d"}}, borderless), 20) ==
+        "a  b\nc  d\n");
+
+  // The extended glyph system also gives box a heavy variant; the
+  // existing box styles are covered byte-for-byte in test_box().
+  CHECK(render(r::box<r::border_style::heavy>(r::text("hi")), 10) ==
+        "┏━━━━┓\n┃ hi ┃\n┗━━━━┛\n");
+}
+
 void test_banner() {
   const r::context ctx{20, r::themes::plain};
 
   CHECK(r::banner("I").measure(ctx) == r::size{5, 5});
-  CHECK(render(r::banner("I"), 20) ==
-        "#####\n  #\n  #\n  #\n#####\n");
+  CHECK(render(r::banner("I"), 20) == "#####\n  #\n  #\n  #\n#####\n");
 
   // Lowercase maps to the same glyphs; unknown chars render blank.
   CHECK(render(r::banner("i"), 20) == render(r::banner("I"), 20));
@@ -350,20 +473,19 @@ void test_banner() {
 
   // Words wrap at the context width: two 5-wide words need 5+3+5 columns.
   auto wrapped = r::banner("A B");
-  CHECK(wrapped.measure(r::context{13, r::themes::plain}) ==
-        r::size{13, 5});
+  CHECK(wrapped.measure(r::context{13, r::themes::plain}) == r::size{13, 5});
   const r::size split = wrapped.measure(r::context{11, r::themes::plain});
   CHECK(split == r::size{5, 10});
   CHECK(render(wrapped, 11) == " ###\n"
-                              "#   #\n"
-                              "#####\n"
-                              "#   #\n"
-                              "#   #\n"
-                              "####\n"
-                              "#   #\n"
-                              "####\n"
-                              "#   #\n"
-                              "####\n");
+                               "#   #\n"
+                               "#####\n"
+                               "#   #\n"
+                               "#   #\n"
+                               "####\n"
+                               "#   #\n"
+                               "####\n"
+                               "#   #\n"
+                               "####\n");
 
   // Explicit newlines force line breaks.
   auto lines = r::banner("H\nI");
@@ -374,6 +496,7 @@ void test_banner() {
 
 int main() {
   test_display_width();
+  test_display_width_hardening();
   test_text();
   test_vstack();
   test_hstack();
@@ -386,6 +509,7 @@ int main() {
   test_box();
   test_rule();
   test_table();
+  test_table_glyph_sets();
   test_banner();
 
   if (failures != 0) {

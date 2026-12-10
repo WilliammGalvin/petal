@@ -1,6 +1,7 @@
 #include <array>
 #include <cctype>
 #include <cstddef>
+#include <cstdint>
 #include <iostream>
 #include <optional>
 #include <petal/output/print.hpp>
@@ -22,10 +23,14 @@ using namespace petal;
 
 std::optional<color> parse_color(std::string_view name) {
   static constexpr std::array<std::pair<std::string_view, color>, 8> colors{{
-      {"black", color::black},     {"red", color::red},
-      {"green", color::green},     {"yellow", color::yellow},
-      {"blue", color::blue},       {"magenta", color::magenta},
-      {"cyan", color::cyan},       {"white", color::white},
+      {"black", color::black},
+      {"red", color::red},
+      {"green", color::green},
+      {"yellow", color::yellow},
+      {"blue", color::blue},
+      {"magenta", color::magenta},
+      {"cyan", color::cyan},
+      {"white", color::white},
   }};
 
   for (const auto &[label, value] : colors) {
@@ -86,9 +91,7 @@ int cmd_echo(const command_context &ctx) {
     r::draw(r::box(r::table(rows, grid), frame), std::cout, {});
   } else {
     r::draw(r::box(r::repeat(lines.size(),
-                              [&](std::size_t i) {
-                                return r::text(lines[i]);
-                              }),
+                             [&](std::size_t i) { return r::text(lines[i]); }),
                    frame),
             std::cout, {});
   }
@@ -113,9 +116,12 @@ int cmd_greet(const command_context &ctx) {
       uppercase(text);
 
     std::cout << "Hello, ";
-    if (styled)
-      std::cout << with_text(fg(text, *parsed, true), text_modifier::bold);
-    else
+    if (styled) {
+      const color bright =
+          color::ansi16(static_cast<std::uint8_t>(parsed->index + 8));
+      std::cout << with_style(text,
+                              style{.fg = bright, .tm = text_modifier::bold});
+    } else
       std::cout << text;
 
     std::cout << "!\n";
@@ -148,12 +154,12 @@ int cmd_colors(const command_context &) {
     const auto &[label, c] = swatches[i];
     std::string name{label};
     name.append(9 - label.size(), ' ');
-    return r::horizontal(
-        r::spacing{2}, r::text(name),
-        r::text("normal", style{.fg = c}),
-        r::text("bright", style{.fg = c, .bright_fg = true}),
-        r::text("  bg  ", style{.bg = c}),
-        r::text("  bright bg  ", style{.bg = c, .bright_bg = true}));
+    const color bright = color::ansi16(static_cast<std::uint8_t>(c.index + 8));
+    return r::horizontal(r::spacing{2}, r::text(name),
+                         r::text("normal", style{.fg = c}),
+                         r::text("bright", style{.fg = bright}),
+                         r::text("  bg  ", style{.bg = c}),
+                         r::text("  bright bg  ", style{.bg = bright}));
   };
   r::draw(r::repeat(swatches.size(), row), std::cout, {});
 
@@ -177,10 +183,9 @@ int cmd_colors(const command_context &) {
 
 int cmd_init(const command_context &) {
   static constexpr std::array<std::string_view, 3> levels{"debug", "info",
-                                                           "warn"};
+                                                          "warn"};
 
-  println("Project setup", color::cyan, color_modifier::none,
-          text_modifier::bold);
+  println("Project setup", style{.fg = color::cyan, .tm = text_modifier::bold});
 
   multi_input level_prompt{"Log level?", levels, /*starting_idx=*/1};
   const std::size_t level = level_prompt.get_choice();
@@ -192,19 +197,20 @@ int cmd_init(const command_context &) {
   summary.title = name.empty() ? "project" : name;
   summary.title_align = r::alignment::center;
   summary.accent = style{.fg = color::cyan};
-  r::draw(r::box(r::vertical(
-                     r::horizontal(r::text("name      : "),
-                                   r::text(name, style{.fg = color::green,
-                                                       .tm = text_modifier::bold})),
-                     r::horizontal(r::text("log level : "),
-                                   r::text(std::string{levels[level]},
-                                           style{.fg = color::green})),
-                     r::horizontal(r::text("git       : "),
-                                   r::text(git ? "yes" : "no",
-                                           style{.fg = git ? color::green
-                                                           : color::yellow}))),
-                 summary),
-          std::cout, {});
+  r::draw(
+      r::box(r::vertical(
+                 r::horizontal(r::text("name      : "),
+                               r::text(name, style{.fg = color::green,
+                                                   .tm = text_modifier::bold})),
+                 r::horizontal(r::text("log level : "),
+                               r::text(std::string{levels[level]},
+                                       style{.fg = color::green})),
+                 r::horizontal(
+                     r::text("git       : "),
+                     r::text(git ? "yes" : "no",
+                             style{.fg = git ? color::green : color::yellow}))),
+             summary),
+      std::cout, {});
   return 0;
 }
 
@@ -225,11 +231,12 @@ int cmd_container_ls(const command_context &) {
 } // namespace cherry_cli
 
 static_assert(cherry_cli::app::command_count() == 5);
-static_assert(cherry_cli::app::find("init")->handler ==
-              &cherry_cli::cmd_init);
+static_assert(cherry_cli::app::find("init")->handler == &cherry_cli::cmd_init);
 static_assert(cherry_cli::app::find("hello") == cherry_cli::app::find("greet"));
 static_assert(cherry_cli::app::find("c") == cherry_cli::app::find("container"));
 static_assert(cherry_cli::app::find("nope") == nullptr);
 static_assert(cherry_cli::app::version() == "1.0.0");
 
-int main(int argc, char **argv) { return cherry_cli::run(argc, argv); }
+int main(int argc, char **argv) {
+  return cherry_cli::run(argc, argv);
+}

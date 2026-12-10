@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// align<A> is compile-time (alignment is a template parameter); padding values are constexpr-constructible runtime data passed to pad().
-
+// align<A> is compile-time (alignment is a template parameter); padding values
+// are constexpr-constructible runtime data passed to pad().
 
 #include <algorithm>
 #include <cstddef>
@@ -43,8 +43,7 @@ public:
         right = free - left;
       }
 
-      out << std::string(left, ' ') << line << std::string(right, ' ')
-          << '\n';
+      out << std::string(left, ' ') << line << std::string(right, ' ') << '\n';
     }
   }
 
@@ -59,15 +58,14 @@ auto align(Child &&child) -> aligned_node<A, std::decay_t<Child>> {
 
 template <renderable Child> class padded_node {
 public:
-  padded_node(Child child, padding pad)
-      : _child(std::move(child)), _pad(pad) {}
+  padded_node(Child child, padding pad) : _child(std::move(child)), _pad(pad) {}
 
   size measure(const context &ctx) const {
     const std::size_t horizontal = _pad.left + _pad.right;
     const std::size_t inner_width =
         ctx.width > horizontal ? ctx.width - horizontal : 1;
 
-    const context inner{inner_width, ctx.palette, ctx.color};
+    const context inner{inner_width, ctx.palette, ctx.profile, ctx.decorations};
     const size child_size = _child.measure(inner);
     const std::size_t width =
         std::min(ctx.width, child_size.width + horizontal);
@@ -81,7 +79,7 @@ public:
         ctx.width > horizontal ? ctx.width - horizontal : 1;
     const std::size_t block_width = measure(ctx).width;
 
-    const context inner{inner_width, ctx.palette, ctx.color};
+    const context inner{inner_width, ctx.palette, ctx.profile, ctx.decorations};
     std::ostringstream buffer;
     _child.render(inner, buffer);
 
