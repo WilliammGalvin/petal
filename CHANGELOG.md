@@ -8,7 +8,7 @@ and this project adheres to
 
 ## [Unreleased]
 
-### petal 2.0.0
+## [2.0.0] - 2026-12-10
 
 The version was bumped from 1.1.0 to 2.0.0 for the breaking color API
 replacement below. `SameMajorVersion` package versioning means existing
