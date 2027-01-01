@@ -85,11 +85,25 @@ else()
   set(petal_consumer_exe_ext "")
 endif()
 
+# Multi-config generators (Visual Studio) put built executables under a
+# per-configuration subdirectory and would build Debug by default, so
+# the build step pins the configuration ctest runs (-C Release) and the
+# run step looks inside that subdirectory. Single-config generators keep
+# the bindir root and ignore --config.
+get_property(petal_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+if(petal_multi_config)
+  set(petal_consumer_config_dir "$<CONFIG>")
+  set(petal_consumer_build_config --config "$<CONFIG>")
+else()
+  set(petal_consumer_config_dir "")
+  set(petal_consumer_build_config "")
+endif()
+
 foreach(petal_consumer IN ITEMS fetchcontent subdir)
   set(petal_consumer_bindir
     "${CMAKE_CURRENT_BINARY_DIR}/consumer-${petal_consumer}")
   set(petal_consumer_exe
-    "${petal_consumer_bindir}/petal_consumer_${petal_consumer}${petal_consumer_exe_ext}")
+    "${petal_consumer_bindir}/${petal_consumer_config_dir}/petal_consumer_${petal_consumer}${petal_consumer_exe_ext}")
   add_test(NAME petal_consumer_${petal_consumer}_configure
     COMMAND ${CMAKE_COMMAND}
             -S "${CMAKE_CURRENT_SOURCE_DIR}/consumer-${petal_consumer}"
@@ -97,7 +111,8 @@ foreach(petal_consumer IN ITEMS fetchcontent subdir)
             "-DPETAL_REPO_DIR=${PROJECT_SOURCE_DIR}"
             "-DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}")
   add_test(NAME petal_consumer_${petal_consumer}_build
-    COMMAND ${CMAKE_COMMAND} --build "${petal_consumer_bindir}")
+    COMMAND ${CMAKE_COMMAND} --build "${petal_consumer_bindir}"
+            ${petal_consumer_build_config})
   add_test(NAME petal_consumer_${petal_consumer}_run
     COMMAND "${petal_consumer_exe}" hello)
   set_tests_properties(petal_consumer_${petal_consumer}_run

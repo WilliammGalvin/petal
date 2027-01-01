@@ -126,6 +126,9 @@ headers are generated and checked in).
 - CMake 3.23+
 - A C++23 compiler (GCC 13+, Clang 17+, AppleClang 16+, or MSVC)
 - Linux, macOS, or Windows (MSVC)
+- On MSVC, compile with `/utf-8` (petal's own build sets it): without
+  it, Unicode escapes in narrow string literals are encoded in the
+  system code page instead of UTF-8
 
 ## License
 
