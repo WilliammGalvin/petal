@@ -8,6 +8,34 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [2.0.1] - 2027-01-01
+
+Patch release: green CI and release-branch polish. No library API
+changes; `SameMajorVersion` consumers pinned to 2.0.0 keep building.
+
+#### Fixed
+
+- **The codegen golden test compared with a nonexistent CMake command.**
+  `cmake -E compare_file` does not exist in any CMake version (the
+  command is `compare_files`), so the `linux-codegen` CI job failed on
+  every CMake 3.x runner while passing on CMake 4+ workstations.
+- **The Windows CI job ran without the compiler on PATH.**
+  `microsoft/setup-msbuild` adds MSBuild only, not `cl.exe`, so the
+  job died before configuring. It now enters the MSVC developer
+  environment (`ilammy/msvc-dev-cmd`) first.
+- **Render snapshot tests depended on the ambient color environment.**
+  With `NO_COLOR` set, decorations such as bold headers are kept by
+  design, so the plain-snapshot checks failed on any workstation
+  exporting `NO_COLOR`. The test helper now pins a fully-unstyled
+  render context instead of auto-detecting.
+
+#### Changed
+
+- README docs links now point at the live docs site
+  (petal.williamgalvin.me); the previous subdomain had no DNS record.
+  The README also now covers the 2.0.0 progress/live-output feature and
+  the showcase demos, and public copy drops the em dashes.
+
 ## [2.0.0] - 2026-12-10
 
 The version was bumped from 1.1.0 to 2.0.0 for the breaking color API

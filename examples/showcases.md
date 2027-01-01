@@ -21,7 +21,7 @@ petal gen examples/ark.cli.orchard   -o examples/ark.cli.hpp
 Screenshots below were captured with `FORCE_COLOR=3 COLUMNS=88` (prompt
 demos fed on stdin; everything is simulated data).
 
-## forge — deployments (dark / heavy)
+## forge: deployments (dark / heavy)
 
 ![forge_demo status](screenshots/forge-status.png)
 
@@ -29,7 +29,7 @@ demos fed on stdin; everything is simulated data).
 
 ![forge_demo rollback](screenshots/forge-rollback.png)
 
-## bloom — garden planner (light / rounded)
+## bloom: garden planner (light / rounded)
 
 ![bloom_demo today](screenshots/bloom-today.png)
 
@@ -37,7 +37,7 @@ demos fed on stdin; everything is simulated data).
 
 ![bloom_demo beds water](screenshots/bloom-water.png)
 
-## ark — backups (high-contrast / ascii)
+## ark: backups (high-contrast / ascii)
 
 ![ark_demo backup](screenshots/ark-backup.png)
 
