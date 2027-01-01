@@ -1,7 +1,7 @@
 # AGENTS.md
 
 `petal` is a C++23 CLI/terminal library for Linux, macOS, and Windows
-(project version 2.0.0). The library is mostly header-only under
+(project version 2.0.1). The library is mostly header-only under
 `include/petal/`; all OS terminal APIs go through the platform seam
 (`include/petal/platform/terminal.hpp`, backends in `src/platform/`);
 `src/` also holds `petal.cpp` (empty), `args_parser.cpp` (a standalone
@@ -233,7 +233,7 @@ ctest --test-dir build --output-on-failure
   `tests/consumer-fetchcontent/`, and `tests/consumer-subdir/` —
   installed-package, FetchContent, and `add_subdirectory` smoke tests.
 - `README.md` is the repo front page (install, quickstart, feature
-  overview); full user guides live at `https://petal-docs.williamgalvin.me/`
+  overview); full user guides live at `https://petal.williamgalvin.me/`
   (external docs site). `CHANGELOG.md` is now in-repo (Keep a Changelog;
   the 2.0.0 breaking-change entry lives there). `AGENTS.md` is the
   in-repo build/agent reference.
@@ -265,7 +265,7 @@ ctest --test-dir build --output-on-failure
   `tests/codegen/golden/sample.cli.hpp` is generator output and is
   excluded from `clang-format` (formatting it breaks the golden diff);
   `.clang-format` covers touched files only — no repo-wide format check.
-- User docs live in the external docs site (`petal-docs.williamgalvin.me`),
+- User docs live in the external docs site (`petal.williamgalvin.me`),
   except for the repo front page and the in-repo `CHANGELOG.md` (Keep a
   Changelog; update it for user-facing changes). `AGENTS.md` stays as the
   in-repo agent reference.
