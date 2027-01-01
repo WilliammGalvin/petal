@@ -94,10 +94,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Puts MSBuild/cl.exe on PATH (used by the header check below);
-      # the build itself goes through the Visual Studio generator.
-      - name: Set up MSBuild environment
-        uses: microsoft/setup-msbuild@v2
+      # Sets up the MSVC developer environment: cl.exe on PATH (used by
+      # the header check below) plus the VC env vars. setup-msbuild alone
+      # only adds MSBuild, not the compiler. The build itself goes through
+      # the Visual Studio generator.
+      - name: Set up MSVC developer environment
+        uses: ilammy/msvc-dev-cmd@v1
 
       - name: Print compiler versions
         shell: pwsh

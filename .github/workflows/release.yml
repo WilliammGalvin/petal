@@ -64,7 +64,7 @@ jobs:
           if-no-files-found: error
 
   # Windows asset. This job needs codegen ON (the `petal` executable is
-  # the codegen tool), which means building dotorchard on MSVC — that
+  # the codegen tool), which means building dotorchard on MSVC, and that
   # combination is unverified: the pinned flat-schema revision has only
   # been built on Linux GCC. If this job fails on MSVC/dotorchard, the
   # fix belongs here or upstream, not in the pinned SHA (keep it in sync
@@ -138,11 +138,11 @@ jobs:
         # delimiter must stay quoted (no shell expansion in here).
         run: |
           cat > README.md <<'PETAL_README_EOF'
-          # petal — pretty CLI library for C++23
+          # petal, a pretty CLI library for C++23
 
           This release ships a prebuilt `petal` developer CLI for Linux
-          (x86_64), macOS (Apple Silicon), and Windows (x64) — no compiler or
-          build step needed.
+          (x86_64), macOS (Apple Silicon), and Windows (x64), with no
+          compiler or build step needed.
 
           ## Install
 
@@ -150,11 +150,11 @@ jobs:
           on your `PATH`:
 
           ```bash
-          # Linux (x86_64) — asset: petal-linux-x86_64
+          # Linux (x86_64), asset: petal-linux-x86_64
           curl -L -o petal https://github.com/WilliammGalvin/petal/releases/latest/download/petal-linux-x86_64
-          # macOS (Apple Silicon) — asset: petal-macos-arm64
+          # macOS (Apple Silicon), asset: petal-macos-arm64
           curl -L -o petal https://github.com/WilliammGalvin/petal/releases/latest/download/petal-macos-arm64
-          # Windows (x64) — asset: petal-windows-x64.exe (PowerShell)
+          # Windows (x64), asset: petal-windows-x64.exe (PowerShell)
           # curl -L -o petal.exe https://github.com/WilliammGalvin/petal/releases/latest/download/petal-windows-x64.exe
 
           chmod +x petal
@@ -196,8 +196,8 @@ jobs:
           ```
 
           The core library has no dependencies beyond the C++ standard library
-          and the OS terminal APIs. It renders pretty terminal output — boxes, rules, tables,
-          block-letter banners, themes, CJK-aware widths — and ships interactive
+          and the OS terminal APIs. It renders pretty terminal output (boxes, rules, tables,
+          block-letter banners, themes, CJK-aware widths) and ships interactive
           prompts (line/multi/bool input).
           PETAL_README_EOF
 
@@ -209,12 +209,12 @@ jobs:
             README.md
           generate_release_notes: true
           body: |
-            # petal — pretty CLI library for C++23
+            # petal, a pretty CLI library for C++23
 
             This release ships a prebuilt `petal` developer CLI for Linux
-            (x86_64), macOS (Apple Silicon), and Windows (x64) — no compiler
-            or build step needed. Use it to turn an `.orchard` spec into a
-            C++ CLI header:
+            (x86_64), macOS (Apple Silicon), and Windows (x64), with no
+            compiler or build step needed. Use it to turn an `.orchard` spec
+            into a C++ CLI header:
 
             ```bash
             petal gen my_app.cli.orchard -o my_app.cli.hpp

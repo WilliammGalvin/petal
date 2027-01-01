@@ -85,14 +85,10 @@ add_test(NAME petal_codegen_golden_generate
           ${CMAKE_CURRENT_SOURCE_DIR}/sample.cli.orchard
           --output=${CMAKE_CURRENT_BINARY_DIR}/golden/sample.cli.hpp
           --namespace=sample_cli)
-# `cmake -E compare_file` was renamed to `compare_files` in CMake 4.0.
-if(CMAKE_VERSION VERSION_LESS "4.0")
-  set(petal_compare_command compare_file)
-else()
-  set(petal_compare_command compare_files)
-endif()
+# `cmake -E compare_files` is the command name in every supported CMake
+# version (there was never a singular `compare_file`).
 add_test(NAME petal_codegen_golden_diff
-  COMMAND ${CMAKE_COMMAND} -E ${petal_compare_command}
+  COMMAND ${CMAKE_COMMAND} -E compare_files
           "${CMAKE_CURRENT_BINARY_DIR}/golden/sample.cli.hpp"
           "${CMAKE_CURRENT_SOURCE_DIR}/golden/sample.cli.hpp")
 set_tests_properties(petal_codegen_golden_diff

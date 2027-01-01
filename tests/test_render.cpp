@@ -22,9 +22,17 @@ int failures = 0;
     }                                                                          \
   } while (false)
 
+// Plain snapshots: render through a pinned fully-unstyled context so
+// the checks do not depend on the ambient color environment (e.g.
+// NO_COLOR deliberately keeps bold decorations, while CI runners merely
+// happen to have it unset).
 template <r::renderable Node>
 std::string render(const Node &node, std::size_t width) {
-  return r::render_to_string(node, {.width = width});
+  std::ostringstream out;
+  node.render(r::context{width, r::themes::plain, color_profile::none,
+                         false},
+              out);
+  return out.str();
 }
 
 struct divider {

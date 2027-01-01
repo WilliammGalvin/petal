@@ -4,12 +4,12 @@
 [![Release](https://img.shields.io/github/v/release/WilliammGalvin/petal)](https://github.com/WilliammGalvin/petal/releases/latest)
 
 Pretty CLI library for C++23. Declare commands with `constexpr` specs
-— or generate them from `.orchard` files with `petal gen` — render
+or generate them from `.orchard` files with `petal gen`, render
 beautiful terminal output, and ship interactive prompts. Header-mostly,
 zero core dependencies beyond the standard library.
 
 Full guides live at
-**[petal-docs.williamgalvin.me](https://petal-docs.williamgalvin.me/)**.
+**[petal.williamgalvin.me](https://petal.williamgalvin.me/)**.
 
 ## Install
 
@@ -29,7 +29,7 @@ sudo mv petal /usr/local/bin/petal
 petal version
 ```
 
-Or build everything (library, demos, tests) from source — CMake 3.23+,
+Or build everything (library, demos, tests) from source. You need CMake 3.23+,
 a C++23 compiler, and a supported platform (Linux, macOS, or Windows):
 
 ```bash
@@ -81,27 +81,30 @@ int main(int argc, char **argv) { return my_app::run(argc, argv); }
 ```
 
 Prefer writing the tables yourself? Everything the generator emits is
-plain `constexpr` — see
-[Declaring a CLI by hand](https://petal-docs.williamgalvin.me/cli-spec/).
+plain `constexpr`; see
+[Declaring a CLI by hand](https://petal.williamgalvin.me/cli-spec/).
 
 ## Features
 
-- **Spec-driven parsing** — `--k v`, `--k=v`, `-ov`, `-vvv`, `--no-*`,
+- **Spec-driven parsing**: `--k v`, `--k=v`, `-ov`, `-vvv`, `--no-*`,
   `--`, repeatable/counted/negatable/required/hidden options, typed
   `value_as<T>()`, and compile-time `static_assert` validation.
-- **Aliases & nesting** — `greet` answers to `hello`/`hi`;
+- **Aliases & nesting**: `greet` answers to `hello`/`hi`;
   `container ls` dispatches like `docker container ls`.
-- **Built-in help & version** — `help`, `help <cmd>`, per-command
+- **Built-in help & version**: `help`, `help <cmd>`, per-command
   `--help`, and opt-in `version` / `--version` / `-V`, in
   vertical/horizontal/auto layouts.
-- **Render core** (`petal/render.hpp`) — concept-based layout engine:
-  `text`, stacks, `align`, `pad`, `repeat`, `box`, `rule`, `table`,
+- **Render core** (`petal/render.hpp`): concept-based layout engine
+  with `text`, stacks, `align`, `pad`, `repeat`, `box`, `rule`, `table`,
   `banner`, themes, CJK/emoji-aware widths, and color profiles that
   survive nesting (force one with `render_options::profile`).
-- **Interactive prompts** — free-text `line_input`/`get_text_input`,
+- **Progress and live output**: `progress_bar` and `spinner` render
+  nodes plus the stateful `live_region` writer for newline-free in-place
+  updates (graceful no-op on non-TTY).
+- **Interactive prompts**: free-text `line_input`/`get_text_input`,
   `multi_input` choices, and `get_bool_input`, on platform raw-mode
   input with TTY fallback.
-- **Codegen** — `petal gen` plus the `petal_add_cli` CMake helper; the
+- **Codegen**: `petal gen` plus the `petal_add_cli` CMake helper; the
   installed package works with plain `find_package(petal CONFIG
   REQUIRED)`.
 
@@ -112,9 +115,11 @@ plain `constexpr` — see
 | `examples/cherry_cli_demo.cpp` + `cherry.cli.orchard` | Flagship demo: generated CLI (aliases, nesting, `version`), styled output, tables, boxes, interactive setup |
 | `examples/format_demo.cpp` | The four formatting groups side by side; hand-written `constexpr` counterpart |
 | `examples/render_demo.cpp` | Every render node across all four themes |
+| [Showcase demos](examples/showcases.md) (`forge`, `bloom`, `ark`) | Three themed CLIs with screenshots: live progress, spinners, banners, prompts, dense tables |
 
 `cherry_cli_demo` needs the codegen build (`-DPETAL_BUILD_CODEGEN=ON`
-plus dotorchard, above); `render_demo` and `format_demo` build anywhere.
+plus dotorchard, above); everything else builds anywhere (the showcase
+headers are generated and checked in).
 
 ## Requirements
 
@@ -124,4 +129,4 @@ plus dotorchard, above); `render_demo` and `format_demo` build anywhere.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
