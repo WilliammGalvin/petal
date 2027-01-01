@@ -6,6 +6,17 @@ project(petal
     LANGUAGES CXX
 )
 
+# MSVC reads sources and encodes narrow string literals in the system
+# code page by default, which mangles universal-character-name escapes
+# (warning C4566, e.g. every emoji or combining mark written as \u/\U)
+# into code page 1252 bytes. This project is UTF-8 end to end, so pin
+# both charsets. add_compile_options is directory-scoped: it applies to
+# every target built from this tree and never leaks into consumer
+# projects.
+if(MSVC)
+    add_compile_options(/utf-8)
+endif()
+
 option(PETAL_BUILD_EXAMPLES
   "Build the example programs" ${PROJECT_IS_TOP_LEVEL})
 

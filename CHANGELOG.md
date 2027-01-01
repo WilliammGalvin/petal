@@ -28,6 +28,17 @@ changes; `SameMajorVersion` consumers pinned to 2.0.0 keep building.
   design, so the plain-snapshot checks failed on any workstation
   exporting `NO_COLOR`. The test helper now pins a fully-unstyled
   render context instead of auto-detecting.
+- **Windows render tests compared mangled literals.** MSVC encodes
+  narrow string literals in the system code page unless told otherwise
+  (warning C4566), so every `\u`/`\U` escape in the test sources turned
+  into code page 1252 bytes and all Unicode width checks failed. The
+  project now compiles with `/utf-8` on MSVC, and the README notes the
+  flag for consumer builds.
+- **Consumer run tests were skipped on Visual Studio generators.**
+  Multi-config generators put executables in a per-configuration
+  subdirectory, so the run tests could not find binaries the build
+  tests had just built. The build step now pins the configuration ctest
+  runs, and the run step uses the per-configuration path.
 
 #### Changed
 
